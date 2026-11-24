@@ -1,0 +1,7 @@
+{
+  "DisplayName": "WPF Web Browser",
+  "Description": "WPF web browser. The installer includes the .NET runtime and a fixed WebView2 runtime for computers that have no internet access.",
+  "Manufacturer": "WinApp",
+  "InstallFolderName": "WPFWeb",
+  "MsiUpgradeCode": "{AA1F78E9-4839-4382-A1F7-569D09F8830A}"
+}

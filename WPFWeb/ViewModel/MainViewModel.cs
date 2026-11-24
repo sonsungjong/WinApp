@@ -1,7 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System;
 using System.Windows.Input;
+using WPFWeb.Services;
 
 namespace WPFWeb.ViewModel
 {
@@ -10,14 +9,33 @@ namespace WPFWeb.ViewModel
         public event Action? GoBackRequested;
         public event Action? GoForwardRequested;
         public event Action? ReloadRequested;
+        public event Action<string>? NavigationRequested;
+
+        private string _url;
+        private string _addressBarText;
+        private bool _canGoBack;
+        private bool _canGoForward;
+        private bool _isLoading;
+        private string _titleText = "WPF Web Browser";
 
         public MainViewModel()
+            : this(null)
+        {
+        }
+
+        public MainViewModel(string? initialUrl)
         {
             NavigateCommand = new ViewModelCommand(ExecuteNavigate);
             GoBackCommand = new ViewModelCommand(ExecuteGoBack, CanExecuteGoBack);
             GoForwardCommand = new ViewModelCommand(ExecuteGoForward, CanExecuteGoForward);
             ReloadCommand = new ViewModelCommand(ExecuteReload);
             HomeCommand = new ViewModelCommand(ExecuteHome);
+
+            var start = NavigationAddress.TryNormalize(initialUrl, out var url)
+                ? url
+                : "https://www.google.com";
+            _url = start;
+            _addressBarText = start;
         }
 
         public ICommand NavigateCommand { get; }
@@ -26,86 +44,57 @@ namespace WPFWeb.ViewModel
         public ICommand ReloadCommand { get; }
         public ICommand HomeCommand { get; }
 
-        private string m_url = "https://www.google.com";
         public string Url
         {
-            get => m_url;
-            set
-            {
-                m_url = value;
-                OnPropertyChanged(nameof(Url));
-            }
+            get => _url;
+            private set => SetField(ref _url, value);
         }
 
-        private string m_addressBarText = "https://www.google.com";
         public string AddressBarText
         {
-            get => m_addressBarText;
-            set
-            {
-                m_addressBarText = value;
-                OnPropertyChanged(nameof(AddressBarText));
-            }
+            get => _addressBarText;
+            set => SetField(ref _addressBarText, value);
         }
 
-        private bool m_canGoBack;
         public bool CanGoBack
         {
-            get => m_canGoBack;
-            set
-            {
-                m_canGoBack = value;
-                OnPropertyChanged(nameof(CanGoBack));
-            }
+            get => _canGoBack;
+            private set => SetField(ref _canGoBack, value);
         }
 
-        private bool m_canGoForward;
         public bool CanGoForward
         {
-            get => m_canGoForward;
-            set
-            {
-                m_canGoForward = value;
-                OnPropertyChanged(nameof(CanGoForward));
-            }
+            get => _canGoForward;
+            private set => SetField(ref _canGoForward, value);
         }
 
-        private bool m_isLoading;
         public bool IsLoading
         {
-            get => m_isLoading;
-            set
-            {
-                m_isLoading = value;
-                OnPropertyChanged(nameof(IsLoading));
-            }
+            get => _isLoading;
+            set => SetField(ref _isLoading, value);
         }
 
-        private string m_titleText = "WPF Web Browser";
         public string TitleText
         {
-            get => m_titleText;
-            set
-            {
-                m_titleText = value;
-                OnPropertyChanged(nameof(TitleText));
-            }
+            get => _titleText;
+            set => SetField(ref _titleText, value);
         }
 
+        public void UpdateNavigationState(bool canGoBack, bool canGoForward)
+        {
+            CanGoBack = canGoBack;
+            CanGoForward = canGoForward;
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        public void UpdateUrl(string url)
+        {
+            AddressBarText = url;
+        }
 
         private void ExecuteNavigate(object? parameter)
         {
-            if (!string.IsNullOrWhiteSpace(AddressBarText))
-            {
-                var urlToNavigate = AddressBarText;
-
-                if (!urlToNavigate.StartsWith("http://") && !urlToNavigate.StartsWith("https://"))
-                {
-                    urlToNavigate = "https://" + urlToNavigate;
-                }
-
-                Url = urlToNavigate;
-            }
+            RequestNavigation(AddressBarText);
         }
 
         private void ExecuteGoBack(object? parameter)
@@ -135,20 +124,17 @@ namespace WPFWeb.ViewModel
 
         private void ExecuteHome(object? parameter)
         {
-            Url = "https://www.google.com";
-            AddressBarText = Url;
+            RequestNavigation("https://www.google.com");
         }
 
-        public void UpdateNavigationState(bool canGoBack, bool canGoForward)
+        private void RequestNavigation(string? input)
         {
-            CanGoBack = canGoBack;
-            CanGoForward = canGoForward;
-            CommandManager.InvalidateRequerySuggested();
-        }
+            if (!NavigationAddress.TryNormalize(input, out var url))
+                return;
 
-        public void UpdateUrl(string url)
-        {
+            Url = url;
             AddressBarText = url;
+            NavigationRequested?.Invoke(url);
         }
     }
 }

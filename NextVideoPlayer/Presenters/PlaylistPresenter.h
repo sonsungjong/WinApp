@@ -1,6 +1,7 @@
 #pragma once
 #include "Models/PlaylistModel.h"
 #include "Models/IVideoModel.h"
+#include "Models/UiLanguage.h"
 #include "Views/IPlaylistView.h"
 #include <limits>
 
@@ -32,5 +33,6 @@ private:
     PlaylistModel& m_model;
     IVideoModel& m_video;
     std::uint64_t m_renderedRevision = std::numeric_limits<std::uint64_t>::max();
+    AppLanguage m_renderedLanguage = AppLanguage::Korean;
     std::function<void()> m_onChanged;
 };

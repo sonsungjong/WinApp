@@ -110,10 +110,12 @@ void PlaylistPresenter::Toggle()
 
 void PlaylistPresenter::Refresh()
 {
-    if (m_renderedRevision != m_model.GetRevision())
+    const AppLanguage currentLanguage = UiLanguage::Get();
+    if (m_renderedRevision != m_model.GetRevision() || m_renderedLanguage != currentLanguage)
     {
         m_view.Render(m_model.GetItems(), m_model.GetCurrentIndex());
         m_renderedRevision = m_model.GetRevision();
+        m_renderedLanguage = currentLanguage;
     }
 }
 

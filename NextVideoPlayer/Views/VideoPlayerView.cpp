@@ -1,6 +1,7 @@
 #include "Views/VideoPlayerView.h"
 #include "Views/FileDialogs.h"
 #include "Views/FontHelper.h"
+#include "Models/UiLanguage.h"
 #include "Resource.h"
 #include <imm.h>
 #include <algorithm>
@@ -347,11 +348,16 @@ std::vector<std::wstring> VideoPlayerView::PromptOpenVideoFiles()
 
 std::wstring VideoPlayerView::PromptOpenSubtitleFile()
 {
+    static constexpr wchar_t kSubFilterKo[] =
+        L"자막 파일 (*.smi;*.srt;*.ass;*.ssa;*.vtt;*.sub)\0*.smi;*.srt;*.ass;*.ssa;*.vtt;*.sub\0모든 파일 (*.*)\0*.*\0";
+    static constexpr wchar_t kSubFilterEn[] =
+        L"Subtitle Files (*.smi;*.srt;*.ass;*.ssa;*.vtt;*.sub)\0*.smi;*.srt;*.ass;*.ssa;*.vtt;*.sub\0All Files (*.*)\0*.*\0";
+
     WCHAR fileBuffer[MAX_PATH]{};
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = GetOwnerHwnd();
-    ofn.lpstrFilter = L"자막 파일 (*.smi;*.srt;*.ass;*.ssa;*.vtt;*.sub)\0*.smi;*.srt;*.ass;*.ssa;*.vtt;*.sub\0모든 파일 (*.*)\0*.*\0";
+    ofn.lpstrFilter = UiLanguage::IsEnglish() ? kSubFilterEn : kSubFilterKo;
     ofn.lpstrFile = fileBuffer;
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
@@ -364,11 +370,16 @@ std::wstring VideoPlayerView::PromptOpenSubtitleFile()
 
 std::wstring VideoPlayerView::PromptSaveScreenshotFile()
 {
+    static constexpr wchar_t kImgFilterKo[] =
+        L"PNG 이미지 (*.png)\0*.png\0JPEG 이미지 (*.jpg)\0*.jpg\0";
+    static constexpr wchar_t kImgFilterEn[] =
+        L"PNG Image (*.png)\0*.png\0JPEG Image (*.jpg)\0*.jpg\0";
+
     WCHAR fileBuffer[MAX_PATH] = L"capture.png";
     OPENFILENAMEW ofn{};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = GetOwnerHwnd();
-    ofn.lpstrFilter = L"PNG 이미지 (*.png)\0*.png\0JPEG 이미지 (*.jpg)\0*.jpg\0";
+    ofn.lpstrFilter = UiLanguage::IsEnglish() ? kImgFilterEn : kImgFilterKo;
     ofn.lpstrFile = fileBuffer;
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrDefExt = L"png";

@@ -81,6 +81,7 @@ try
     }
     ConfigService configService = configPath.empty() ? ConfigService() : ConfigService(configPath);
     AppConfig config = configService.Load();
+    UiLanguage::Set(config.language);
     VideoModel videoModel;
     ControlBarModel controlBarModel;
     PlaylistModel playlistModel;
@@ -124,7 +125,7 @@ try
     {
         OutputDebugStringA(error.what());
     }
-    settingsPresenter.SetApiStatusProvider([&]() { return api ? api->Status() : L"API를 초기화할 수 없습니다."; });
+    settingsPresenter.SetApiStatusProvider([&]() { return api ? api->Status() : std::wstring(UiLanguage::Pick(L"API를 초기화할 수 없습니다.", L"Failed to initialize API.")); });
     settingsPresenter.SetSubtitleNameProvider([&]() { return videoModel.GetActiveSubtitleName(); });
     settingsPresenter.SetOnApiPageRequested([&]() {
         if (api)
@@ -171,7 +172,9 @@ catch (const std::exception& error)
 {
     OutputDebugStringA(error.what());
     MessageBoxW(nullptr,
-        L"프로그램 초기화에 실패했습니다.\n사용자 설정 폴더의 접근 권한과 실행 파일을 확인해 주세요.",
+        UiLanguage::Pick(
+            L"프로그램 초기화에 실패했습니다.\n사용자 설정 폴더의 접근 권한과 실행 파일을 확인해 주세요.",
+            L"Failed to initialize the application.\nPlease check permissions for the settings folder and executable."),
         L"NextVideoPlayer", MB_OK | MB_ICONERROR);
     return 1;
 }

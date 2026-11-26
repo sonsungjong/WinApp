@@ -79,12 +79,14 @@ namespace
     constexpr int kIdToggleTopMost = 501;
     constexpr int kIdFullscreen = 502;
     constexpr int kIdPlaylist = 503;
+    constexpr int kIdLangKo = 504;
+    constexpr int kIdLangEn = 505;
 
     // Footer Button IDs
     constexpr int kIdBtnSave = 900;
     constexpr int kIdBtnCancel = 901;
 
-    constexpr wchar_t kApiGuideFullText[] =
+    constexpr wchar_t kApiGuideFullTextKo[] =
         L"NextVideoPlayer WebSocket API 가이드\r\n"
         L"========================================\r\n\r\n"
         L"1. 바로 사용하기\r\n"
@@ -118,6 +120,46 @@ namespace
         L"5. 동봉된 PowerShell 테스트 스크립트 (<설치폴더>\\API\\Send-PlayerCommand.ps1)\r\n"
         L"  powershell -ExecutionPolicy Bypass -File .\\API\\Send-PlayerCommand.ps1\r\n"
         L"  powershell -ExecutionPolicy Bypass -File .\\API\\Send-PlayerCommand.ps1 -Message '{\"type\":\"all\",\"playback\":\"paused\"}'";
+
+    constexpr wchar_t kApiGuideFullTextEn[] =
+        L"NextVideoPlayer WebSocket API Guide\r\n"
+        L"========================================\r\n\r\n"
+        L"1. Quick Start\r\n"
+        L"- Enable the toggle in the [API] tab and click [Save], or click [Enable & Open Test Page].\r\n"
+        L"- Default WebSocket endpoint: ws://127.0.0.1:49152/api/v1\r\n"
+        L"- Default web test page: http://127.0.0.1:49152/\r\n"
+        L"- To connect from another PC, change the bind IP to your LAN IP (or 0.0.0.0) and allow the port in Windows Firewall.\r\n\r\n"
+        L"2. Message Format (UTF-8 JSON, required \"type\":\"all\")\r\n"
+        L"- Control examples:\r\n"
+        L"  {\"type\":\"all\",\"requestId\":\"pause-1\",\"playback\":\"paused\"}\r\n"
+        L"  {\"type\":\"all\",\"speed\":1.5,\"volume\":30,\"muted\":false}\r\n"
+        L"  {\"type\":\"all\",\"files\":[\"C:\\\\Videos\\\\a.mp4\"],\"playback\":\"playing\",\"positionMs\":0}\r\n"
+        L"- Query state example (disable 30Hz updates, single reply):\r\n"
+        L"  {\"type\":\"all\",\"requestId\":\"q1\",\"subscribe\":false}\r\n\r\n"
+        L"3. Supported Keys (omitted, null, or \"\" keeps current value)\r\n"
+        L"- type: Required \"all\"\r\n"
+        L"- requestId: Optional string (up to 128B), echoed in response\r\n"
+        L"- files: Array of local file paths (up to 512), appends and plays first entry\r\n"
+        L"- playlistIndex: Zero-based playlist index to play\r\n"
+        L"- playback: \"playing\" | \"paused\" | \"stopped\"\r\n"
+        L"- positionMs: Non-negative playback position in ms\r\n"
+        L"- speed: 0.20 to 16.00 (float playback speed)\r\n"
+        L"- volume: 0 to 100 (integer)\r\n"
+        L"- muted / repeat / fullscreen / topMost: true | false\r\n"
+        L"- subscribe: Receive state broadcasts (up to ~30Hz, default true)\r\n"
+        L"- executeAtMs: Unix epoch in ms (schedule up to 30s ahead)\r\n\r\n"
+        L"4. Config File (config.ini) & Multi-Instance\r\n"
+        L"- Standard / MSI install: %LOCALAPPDATA%\\NextVideoPlayer\\config.ini\r\n"
+        L"- MSIX install: Package LocalState\\config.ini\r\n"
+        L"- Independent instances: NextVideoPlayer.exe --config C:\\Path\\screen2.ini\r\n\r\n"
+        L"5. Bundled PowerShell Test Script (<InstallDir>\\API\\Send-PlayerCommand.ps1)\r\n"
+        L"  powershell -ExecutionPolicy Bypass -File .\\API\\Send-PlayerCommand.ps1\r\n"
+        L"  powershell -ExecutionPolicy Bypass -File .\\API\\Send-PlayerCommand.ps1 -Message '{\"type\":\"all\",\"playback\":\"paused\"}'";
+
+    const wchar_t* GetApiGuideText() noexcept
+    {
+        return UiLanguage::IsEnglish() ? kApiGuideFullTextEn : kApiGuideFullTextKo;
+    }
 
     D2D1_RECT_F GetTabRect(int tabIndex)
     {
@@ -432,7 +474,7 @@ bool SettingsView::CreateDialogWindow()
     HWND hDlg = CreateWindowExW(
         0,
         kSettingsClassName,
-        L"환경설정",
+        UiLanguage::Pick(L"환경설정", L"Settings"),
         WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
         0, 0, physW, physH,
         m_parentHwnd,
@@ -609,8 +651,10 @@ void SettingsView::OpenApiReadme()
         ToggleApiGuide();
     }
     MessageBoxW(m_hWnd,
-                L"설치 폴더의 API\\README.md 파일을 직접 열 수 없어 앱 내 상세 가이드를 표시했습니다.",
-                L"API 가이드", MB_OK | MB_ICONINFORMATION);
+                UiLanguage::Pick(
+                    L"설치 폴더의 API\\README.md 파일을 직접 열 수 없어 앱 내 상세 가이드를 표시했습니다.",
+                    L"Could not open API\\README.md in the installation folder directly, so the built-in guide is shown."),
+                UiLanguage::Pick(L"API 가이드", L"API Guide"), MB_OK | MB_ICONINFORMATION);
 }
 
 void SettingsView::ToggleLicenses()
@@ -627,8 +671,11 @@ void SettingsView::OpenInfoLink(const std::wstring& target)
         reinterpret_cast<INT_PTR>(ShellExecuteW(m_hWnd, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
     if (result <= 32)
     {
-        MessageBoxW(m_hWnd, L"연결된 프로그램을 열 수 없습니다. 정보 화면의 주소를 복사해 사용하세요.",
-                    L"앱 정보", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(m_hWnd,
+                    UiLanguage::Pick(
+                        L"연결된 프로그램을 열 수 없습니다. 정보 화면의 주소를 복사해 사용하세요.",
+                        L"Unable to open the linked application. Please copy the address from the About screen."),
+                    UiLanguage::Pick(L"앱 정보", L"About"), MB_OK | MB_ICONINFORMATION);
     }
 }
 
@@ -670,7 +717,10 @@ void SettingsView::CopyApiUrl()
         return;
     }
     const auto text = L"ws" + config.api.HttpUrl().substr(4) + L"api/v1";
-    CopyTextWithFeedback(text, L"WebSocket 주소가 클립보드에 복사되었습니다: " + text);
+    const auto prefix = std::wstring(UiLanguage::Pick(
+        L"WebSocket 주소가 클립보드에 복사되었습니다: ",
+        L"Copied WebSocket URL: "));
+    CopyTextWithFeedback(text, prefix + text);
 }
 
 AppConfig SettingsView::ReadFormValues(const AppConfig&) const
@@ -699,7 +749,9 @@ bool SettingsView::TryReadFormValues(const AppConfig&, AppConfig& result)
         m_showingApiGuide = false;
         UpdateTabVisibility();
         InvalidateRect(m_hWnd, nullptr, FALSE);
-        MessageBoxW(m_hWnd, L"올바른 IP 주소를 입력하세요(127.0.0.1 등).", L"API 설정", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(m_hWnd,
+                    UiLanguage::Pick(L"올바른 IP 주소를 입력하세요(127.0.0.1 등).", L"Please enter a valid IP address (such as 127.0.0.1)."),
+                    UiLanguage::Pick(L"API 설정", L"API Settings"), MB_OK | MB_ICONINFORMATION);
         if (m_ipEdit) SetFocus(m_ipEdit);
         return false;
     }
@@ -712,7 +764,9 @@ bool SettingsView::TryReadFormValues(const AppConfig&, AppConfig& result)
         m_showingApiGuide = false;
         UpdateTabVisibility();
         InvalidateRect(m_hWnd, nullptr, FALSE);
-        MessageBoxW(m_hWnd, L"포트는 1~65535 사이의 숫자로 입력하세요.", L"API 설정", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(m_hWnd,
+                    UiLanguage::Pick(L"포트는 1~65535 사이의 숫자로 입력하세요.", L"Please enter a port number between 1 and 65535."),
+                    UiLanguage::Pick(L"API 설정", L"API Settings"), MB_OK | MB_ICONINFORMATION);
         if (m_portEdit) SetFocus(m_portEdit);
         return false;
     }
@@ -871,50 +925,52 @@ void SettingsView::BuildActiveTabLayout(
     outInputFrames.clear();
     outScrollBox = {};
 
-    if (m_activeTab == 0) // 파일
+    if (m_activeTab == 0) // 파일 / File
     {
-        outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 304.0f, 366.0f), L"파일 및 미디어 열기" });
-        outControls.push_back({ kIdFileOpen, D2D1::RectF(36.0f, 162.0f, 288.0f, 198.0f), L"동영상 파일 열기  (Ctrl+O)" });
-        outControls.push_back({ kIdSubOpen, D2D1::RectF(36.0f, 210.0f, 288.0f, 246.0f), L"자막 파일 열기  (Ctrl+Shift+O)" });
-        outControls.push_back({ kIdScreenshot, D2D1::RectF(36.0f, 258.0f, 288.0f, 294.0f), L"현재 화면 캡처  (PNG)" });
-        outLabels.push_back({ D2D1::RectF(36.0f, 308.0f, 288.0f, 354.0f), L"지원 포맷: MP4, MKV, AVI, WMV,\nMOV, WEBM, FLV, TS, M4V", true });
+        outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 304.0f, 366.0f), UiLanguage::Pick(L"파일 및 미디어 열기", L"Files & Media") });
+        outControls.push_back({ kIdFileOpen, D2D1::RectF(36.0f, 162.0f, 288.0f, 198.0f), UiLanguage::Pick(L"동영상 파일 열기  (Ctrl+O)", L"Open Video File  (Ctrl+O)") });
+        outControls.push_back({ kIdSubOpen, D2D1::RectF(36.0f, 210.0f, 288.0f, 246.0f), UiLanguage::Pick(L"자막 파일 열기  (Ctrl+Shift+O)", L"Open Subtitle File  (Ctrl+Shift+O)") });
+        outControls.push_back({ kIdScreenshot, D2D1::RectF(36.0f, 258.0f, 288.0f, 294.0f), UiLanguage::Pick(L"현재 화면 캡처  (PNG)", L"Capture Frame  (PNG)") });
+        outLabels.push_back({ D2D1::RectF(36.0f, 308.0f, 288.0f, 354.0f), UiLanguage::Pick(L"지원 포맷: MP4, MKV, AVI, WMV,\nMOV, WEBM, FLV, TS, M4V", L"Supported: MP4, MKV, AVI, WMV,\nMOV, WEBM, FLV, TS, M4V"), true });
 
-        outCards.push_back({ D2D1::RectF(316.0f, 112.0f, 600.0f, 366.0f), L"연결 앱 및 종료" });
+        outCards.push_back({ D2D1::RectF(316.0f, 112.0f, 600.0f, 366.0f), UiLanguage::Pick(L"연결 앱 및 종료", L"Associations & Exit") });
         outLabels.push_back({ D2D1::RectF(332.0f, 162.0f, 584.0f, 244.0f),
-            L"파일 탐색기에서 동영상 우클릭 후 '연결 프로그램' 또는 Windows 기본 앱 설정에서 NextVideoPlayer를 지정할 수 있습니다.", true });
-        outControls.push_back({ kIdExitApp, D2D1::RectF(332.0f, 258.0f, 584.0f, 294.0f), L"프로그램 종료  (Alt+F4)" });
+            UiLanguage::Pick(
+                L"파일 탐색기에서 동영상 우클릭 후 '연결 프로그램' 또는 Windows 기본 앱 설정에서 NextVideoPlayer를 지정할 수 있습니다.",
+                L"You can set NextVideoPlayer via 'Open with' in File Explorer or in Windows Default Apps settings."), true });
+        outControls.push_back({ kIdExitApp, D2D1::RectF(332.0f, 258.0f, 584.0f, 294.0f), UiLanguage::Pick(L"프로그램 종료  (Alt+F4)", L"Exit Application  (Alt+F4)") });
     }
-    else if (m_activeTab == 1) // 재생 (view_settings.png hero layout)
+    else if (m_activeTab == 1) // 재생 / Playback
     {
         WCHAR stepBuf[32]{};
-        swprintf_s(stepBuf, L"%d초", m_currentConfig.seekStepSeconds);
+        swprintf_s(stepBuf, UiLanguage::Pick(L"%d초", L"%ds"), m_currentConfig.seekStepSeconds);
 
-        outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 304.0f, 252.0f), L"탐색 간격", L"Seek Step" });
-        outLabels.push_back({ D2D1::RectF(36.0f, 162.0f, 134.0f, 194.0f), L"방향키 이동" });
+        outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 304.0f, 252.0f), UiLanguage::Pick(L"탐색 간격", L"Seek Step"), L"Seek Step" });
+        outLabels.push_back({ D2D1::RectF(36.0f, 162.0f, 134.0f, 194.0f), UiLanguage::Pick(L"방향키 이동", L"Arrow Seek") });
         outControls.push_back({ kIdSeekMinus, D2D1::RectF(140.0f, 162.0f, 176.0f, 194.0f), L"", ControlKind::StepperMinus });
         outControls.push_back({ kIdSeekDisplay, D2D1::RectF(176.0f, 162.0f, 252.0f, 194.0f), stepBuf, ControlKind::Display });
         outControls.push_back({ kIdSeekPlus, D2D1::RectF(252.0f, 162.0f, 288.0f, 194.0f), L"", ControlKind::StepperPlus });
-        outLabels.push_back({ D2D1::RectF(36.0f, 206.0f, 288.0f, 240.0f), L"좌/우 방향키 1회 탐색 시간 (1~60초)", true });
+        outLabels.push_back({ D2D1::RectF(36.0f, 206.0f, 288.0f, 240.0f), UiLanguage::Pick(L"좌/우 방향키 1회 탐색 시간 (1~60초)", L"Left/Right arrow seek interval (1-60s)"), true });
 
-        outCards.push_back({ D2D1::RectF(316.0f, 112.0f, 600.0f, 252.0f), L"반복 및 구간", L"Repeat & A-B" });
-        outLabels.push_back({ D2D1::RectF(332.0f, 162.0f, 512.0f, 192.0f), L"전체 반복 재생" });
+        outCards.push_back({ D2D1::RectF(316.0f, 112.0f, 600.0f, 252.0f), UiLanguage::Pick(L"반복 및 구간", L"Repeat & A-B"), L"Repeat & A-B" });
+        outLabels.push_back({ D2D1::RectF(332.0f, 162.0f, 512.0f, 192.0f), UiLanguage::Pick(L"전체 반복 재생", L"Repeat All") });
         outControls.push_back({ kIdToggleRepeat, D2D1::RectF(538.0f, 166.0f, 580.0f, 188.0f), L"", ControlKind::Toggle, m_currentConfig.repeatEnabled });
-        outControls.push_back({ kIdABSetA, D2D1::RectF(332.0f, 206.0f, 408.0f, 238.0f), L"A 지점" });
-        outControls.push_back({ kIdABSetB, D2D1::RectF(418.0f, 206.0f, 494.0f, 238.0f), L"B 지점" });
-        outControls.push_back({ kIdABClear, D2D1::RectF(504.0f, 206.0f, 584.0f, 238.0f), L"해제 (0)" });
+        outControls.push_back({ kIdABSetA, D2D1::RectF(332.0f, 206.0f, 408.0f, 238.0f), UiLanguage::Pick(L"A 지점", L"Set A") });
+        outControls.push_back({ kIdABSetB, D2D1::RectF(418.0f, 206.0f, 494.0f, 238.0f), UiLanguage::Pick(L"B 지점", L"Set B") });
+        outControls.push_back({ kIdABClear, D2D1::RectF(504.0f, 206.0f, 584.0f, 238.0f), UiLanguage::Pick(L"해제 (0)", L"Clear (\\)") });
 
-        outCards.push_back({ D2D1::RectF(20.0f, 264.0f, 304.0f, 408.0f), L"재생 목록", L"Playlist" });
-        outControls.push_back({ kIdPrevFile, D2D1::RectF(36.0f, 316.0f, 156.0f, 352.0f), L"이전 파일", ControlKind::PrevSkip });
-        outControls.push_back({ kIdNextFile, D2D1::RectF(168.0f, 316.0f, 288.0f, 352.0f), L"다음 파일", ControlKind::NextSkip });
-        outLabels.push_back({ D2D1::RectF(36.0f, 366.0f, 288.0f, 396.0f), L"현재 재생목록 기준 이전/다음 미디어 전환", true });
+        outCards.push_back({ D2D1::RectF(20.0f, 264.0f, 304.0f, 408.0f), UiLanguage::Pick(L"재생 목록", L"Playlist"), L"Playlist" });
+        outControls.push_back({ kIdPrevFile, D2D1::RectF(36.0f, 316.0f, 156.0f, 352.0f), UiLanguage::Pick(L"이전 파일", L"Previous"), ControlKind::PrevSkip });
+        outControls.push_back({ kIdNextFile, D2D1::RectF(168.0f, 316.0f, 288.0f, 352.0f), UiLanguage::Pick(L"다음 파일", L"Next"), ControlKind::NextSkip });
+        outLabels.push_back({ D2D1::RectF(36.0f, 366.0f, 288.0f, 396.0f), UiLanguage::Pick(L"현재 재생목록 기준 이전/다음 미디어 전환", L"Switch to previous/next item in playlist"), true });
 
-        outCards.push_back({ D2D1::RectF(316.0f, 264.0f, 600.0f, 408.0f), L"재생 제어", L"Playback" });
-        outLabels.push_back({ D2D1::RectF(332.0f, 314.0f, 512.0f, 344.0f), L"자막 화면 표시" });
+        outCards.push_back({ D2D1::RectF(316.0f, 264.0f, 600.0f, 408.0f), UiLanguage::Pick(L"재생 제어", L"Playback"), L"Playback" });
+        outLabels.push_back({ D2D1::RectF(332.0f, 314.0f, 512.0f, 344.0f), UiLanguage::Pick(L"자막 화면 표시", L"Show Subtitles") });
         outControls.push_back({ kIdToggleSub, D2D1::RectF(538.0f, 318.0f, 580.0f, 340.0f), L"", ControlKind::Toggle, m_currentConfig.subtitleVisible });
-        outControls.push_back({ kIdPlayPause, D2D1::RectF(332.0f, 358.0f, 466.0f, 394.0f), L"재생 / 일시정지" });
-        outControls.push_back({ kIdStop, D2D1::RectF(478.0f, 358.0f, 584.0f, 394.0f), L"정지" });
+        outControls.push_back({ kIdPlayPause, D2D1::RectF(332.0f, 358.0f, 466.0f, 394.0f), UiLanguage::Pick(L"재생 / 일시정지", L"Play / Pause") });
+        outControls.push_back({ kIdStop, D2D1::RectF(478.0f, 358.0f, 584.0f, 394.0f), UiLanguage::Pick(L"정지", L"Stop") });
     }
-    else if (m_activeTab == 2) // 자막
+    else if (m_activeTab == 2) // 자막 / Subtitle
     {
         WCHAR scaleBuf[32]{};
         const int pct = static_cast<int>(std::round(m_currentConfig.subtitleScale * 100.0));
@@ -923,76 +979,78 @@ void SettingsView::BuildActiveTabLayout(
         const std::wstring activeSub = m_subtitleNameProvider ? m_subtitleNameProvider() : L"";
         m_lastSubtitleName = activeSub;
 
-        outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 600.0f, 206.0f), L"현재 자막", L"Subtitle File" });
+        outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 600.0f, 206.0f), UiLanguage::Pick(L"현재 자막", L"Current Subtitle"), L"Subtitle File" });
         outInputFrames.push_back({ D2D1::RectF(36.0f, 160.0f, 444.0f, 194.0f), false });
         outLabels.push_back({
             D2D1::RectF(46.0f, 160.0f, 434.0f, 194.0f),
-            activeSub.empty() ? L"적용된 자막 없음" : activeSub,
+            activeSub.empty() ? UiLanguage::Pick(L"적용된 자막 없음", L"No active subtitle") : activeSub,
             activeSub.empty(),
             false,
             DWRITE_TEXT_ALIGNMENT_LEADING,
             true });
-        outControls.push_back({ kIdSubOpen, D2D1::RectF(456.0f, 160.0f, 584.0f, 194.0f), L"자막 파일 열기", ControlKind::Button, false, false, true });
+        outControls.push_back({ kIdSubOpen, D2D1::RectF(456.0f, 160.0f, 584.0f, 194.0f), UiLanguage::Pick(L"자막 파일 열기", L"Open Subtitle"), ControlKind::Button, false, false, true });
 
-        outCards.push_back({ D2D1::RectF(20.0f, 218.0f, 304.0f, 408.0f), L"자막 표시 및 크기" });
-        outLabels.push_back({ D2D1::RectF(36.0f, 266.0f, 224.0f, 296.0f), L"자막 화면 표시  (S)" });
+        outCards.push_back({ D2D1::RectF(20.0f, 218.0f, 304.0f, 408.0f), UiLanguage::Pick(L"자막 표시 및 크기", L"Display & Size") });
+        outLabels.push_back({ D2D1::RectF(36.0f, 266.0f, 224.0f, 296.0f), UiLanguage::Pick(L"자막 화면 표시  (S)", L"Show Subtitles  (S)") });
         outControls.push_back({ kIdToggleSub, D2D1::RectF(246.0f, 270.0f, 288.0f, 292.0f), L"", ControlKind::Toggle, m_currentConfig.subtitleVisible });
 
-        outLabels.push_back({ D2D1::RectF(36.0f, 308.0f, 134.0f, 340.0f), L"글자 크기" });
+        outLabels.push_back({ D2D1::RectF(36.0f, 308.0f, 134.0f, 340.0f), UiLanguage::Pick(L"글자 크기", L"Font Size") });
         outControls.push_back({ kIdSubScaleMinus, D2D1::RectF(140.0f, 308.0f, 176.0f, 340.0f), L"", ControlKind::StepperMinus });
         outControls.push_back({ kIdSubScaleDisplay, D2D1::RectF(176.0f, 308.0f, 252.0f, 340.0f), scaleBuf, ControlKind::Display });
         outControls.push_back({ kIdSubScalePlus, D2D1::RectF(252.0f, 308.0f, 288.0f, 340.0f), L"", ControlKind::StepperPlus });
-        outLabels.push_back({ D2D1::RectF(36.0f, 352.0f, 288.0f, 396.0f), L"배율 범위: 30% ~ 300% (10% 단위 조절)", true });
+        outLabels.push_back({ D2D1::RectF(36.0f, 352.0f, 288.0f, 396.0f), UiLanguage::Pick(L"배율 범위: 30% ~ 300% (10% 단위 조절)", L"Scale range: 30% - 300% (10% step)"), true });
 
-        outCards.push_back({ D2D1::RectF(316.0f, 218.0f, 600.0f, 408.0f), L"싱크 및 위치 조절" });
-        outLabels.push_back({ D2D1::RectF(332.0f, 264.0f, 584.0f, 286.0f), L"자막 싱크 미세 조절" });
-        outControls.push_back({ kIdSubDelayMinus, D2D1::RectF(332.0f, 292.0f, 452.0f, 324.0f), L"-0.5초 빠르게" });
-        outControls.push_back({ kIdSubDelayPlus, D2D1::RectF(464.0f, 292.0f, 584.0f, 324.0f), L"+0.5초 느리게" });
+        outCards.push_back({ D2D1::RectF(316.0f, 218.0f, 600.0f, 408.0f), UiLanguage::Pick(L"싱크 및 위치 조절", L"Sync & Position") });
+        outLabels.push_back({ D2D1::RectF(332.0f, 264.0f, 584.0f, 286.0f), UiLanguage::Pick(L"자막 싱크 미세 조절", L"Subtitle Sync") });
+        outControls.push_back({ kIdSubDelayMinus, D2D1::RectF(332.0f, 292.0f, 452.0f, 324.0f), UiLanguage::Pick(L"-0.5초 빠르게", L"-0.5s Earlier") });
+        outControls.push_back({ kIdSubDelayPlus, D2D1::RectF(464.0f, 292.0f, 584.0f, 324.0f), UiLanguage::Pick(L"+0.5초 느리게", L"+0.5s Later") });
 
-        outLabels.push_back({ D2D1::RectF(332.0f, 336.0f, 584.0f, 358.0f), L"자막 세로 위치" });
-        outControls.push_back({ kIdSubPosUp, D2D1::RectF(332.0f, 364.0f, 452.0f, 396.0f), L"위치 위로", ControlKind::UpArrow });
-        outControls.push_back({ kIdSubPosDown, D2D1::RectF(464.0f, 364.0f, 584.0f, 396.0f), L"위치 아래로", ControlKind::DownArrow });
+        outLabels.push_back({ D2D1::RectF(332.0f, 336.0f, 584.0f, 358.0f), UiLanguage::Pick(L"자막 세로 위치", L"Vertical Position") });
+        outControls.push_back({ kIdSubPosUp, D2D1::RectF(332.0f, 364.0f, 452.0f, 396.0f), UiLanguage::Pick(L"위치 위로", L"Move Up"), ControlKind::UpArrow });
+        outControls.push_back({ kIdSubPosDown, D2D1::RectF(464.0f, 364.0f, 584.0f, 396.0f), UiLanguage::Pick(L"위치 아래로", L"Move Down"), ControlKind::DownArrow });
     }
-    else if (m_activeTab == 3) // 보기
+    else if (m_activeTab == 3) // 보기 / View
     {
-        outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 600.0f, 252.0f), L"창 및 화면 모드" });
-        outLabels.push_back({ D2D1::RectF(36.0f, 162.0f, 512.0f, 194.0f), L"항상 위에 표시  (Always on Top)" });
+        outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 600.0f, 252.0f), UiLanguage::Pick(L"창 및 화면 모드", L"Window & Display") });
+        outLabels.push_back({ D2D1::RectF(36.0f, 162.0f, 512.0f, 194.0f), UiLanguage::Pick(L"항상 위에 표시  (Always on Top)", L"Always on Top") });
         outControls.push_back({ kIdToggleTopMost, D2D1::RectF(540.0f, 167.0f, 582.0f, 189.0f), L"", ControlKind::Toggle, m_currentConfig.topMost });
-        outControls.push_back({ kIdFullscreen, D2D1::RectF(36.0f, 204.0f, 304.0f, 238.0f), L"전체 화면 전환  (Enter / F11)" });
-        outControls.push_back({ kIdPlaylist, D2D1::RectF(316.0f, 204.0f, 584.0f, 238.0f), L"재생목록 창 열기  (F3)" });
+        outControls.push_back({ kIdFullscreen, D2D1::RectF(36.0f, 204.0f, 304.0f, 238.0f), UiLanguage::Pick(L"전체 화면 전환  (Enter / F11)", L"Toggle Fullscreen  (Enter / F11)") });
+        outControls.push_back({ kIdPlaylist, D2D1::RectF(316.0f, 204.0f, 584.0f, 238.0f), UiLanguage::Pick(L"재생목록 창 열기  (F3)", L"Open Playlist  (F3)") });
 
-        outCards.push_back({ D2D1::RectF(20.0f, 264.0f, 600.0f, 384.0f), L"화면 제어 안내" });
-        outLabels.push_back({ D2D1::RectF(36.0f, 314.0f, 584.0f, 372.0f),
-            L"- 전체 화면에서는 마우스 커서를 화면 하단으로 내리면 컨트롤 바가 나타납니다.\n- 재생목록 창(F3)은 메인 창과 별도로 배치하고 드래그하여 크기 조절이 가능합니다.", true });
+        outCards.push_back({ D2D1::RectF(20.0f, 264.0f, 600.0f, 392.0f), UiLanguage::Pick(L"언어 설정", L"Language"), L"Display Language" });
+        outControls.push_back({ kIdLangKo, D2D1::RectF(36.0f, 314.0f, 304.0f, 350.0f), L"한국어", ControlKind::Button, false, false, m_currentConfig.language == AppLanguage::Korean });
+        outControls.push_back({ kIdLangEn, D2D1::RectF(316.0f, 314.0f, 584.0f, 350.0f), L"English", ControlKind::Button, false, false, m_currentConfig.language == AppLanguage::English });
+        outLabels.push_back({ D2D1::RectF(36.0f, 358.0f, 584.0f, 384.0f),
+            UiLanguage::Pick(L"언어를 선택한 뒤 [저장]을 누르면 즉시 반영됩니다.", L"Select a language and click [Save] to apply immediately."), true });
     }
     else if (m_activeTab == 4) // API
     {
         if (m_showingApiGuide)
         {
-            outControls.push_back({ kIdApiGuide, D2D1::RectF(20.0f, 112.0f, 204.0f, 144.0f), L"API 설정으로 돌아가기" });
-            outControls.push_back({ kIdApiCopyGuide, D2D1::RectF(216.0f, 112.0f, 396.0f, 144.0f), L"가이드 전체 복사", ControlKind::Button, false, false, true });
-            outControls.push_back({ kIdApiOpenReadme, D2D1::RectF(408.0f, 112.0f, 600.0f, 144.0f), L"API/README.md 파일 열기" });
+            outControls.push_back({ kIdApiGuide, D2D1::RectF(20.0f, 112.0f, 204.0f, 144.0f), UiLanguage::Pick(L"API 설정으로 돌아가기", L"Back to API Settings") });
+            outControls.push_back({ kIdApiCopyGuide, D2D1::RectF(216.0f, 112.0f, 396.0f, 144.0f), UiLanguage::Pick(L"가이드 전체 복사", L"Copy Full Guide"), ControlKind::Button, false, false, true });
+            outControls.push_back({ kIdApiOpenReadme, D2D1::RectF(408.0f, 112.0f, 600.0f, 144.0f), UiLanguage::Pick(L"API/README.md 파일 열기", L"Open API/README.md") });
 
-            outCards.push_back({ D2D1::RectF(20.0f, 154.0f, 600.0f, 412.0f), L"WebSocket API 상세 가이드", L"API/README.md" });
+            outCards.push_back({ D2D1::RectF(20.0f, 154.0f, 600.0f, 412.0f), UiLanguage::Pick(L"WebSocket API 상세 가이드", L"WebSocket API Guide"), L"API/README.md" });
             outScrollBox.active = true;
             outScrollBox.containerRect = D2D1::RectF(34.0f, 198.0f, 586.0f, 400.0f);
-            outScrollBox.text = kApiGuideFullText;
+            outScrollBox.text = GetApiGuideText();
             outScrollBox.scrollOffset = m_apiGuideScroll;
             PrepareScrollBoxMetrics(outScrollBox);
             m_apiGuideScroll = outScrollBox.scrollOffset;
         }
         else
         {
-            outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 332.0f, 248.0f), L"HTTP / WebSocket 서버" });
-            outLabels.push_back({ D2D1::RectF(36.0f, 150.0f, 256.0f, 174.0f), L"외부 제어 API 활성화" });
+            outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 332.0f, 248.0f), UiLanguage::Pick(L"HTTP / WebSocket 서버", L"HTTP / WebSocket Server") });
+            outLabels.push_back({ D2D1::RectF(36.0f, 150.0f, 256.0f, 174.0f), UiLanguage::Pick(L"외부 제어 API 활성화", L"Enable Control API") });
             outControls.push_back({ kIdApiEnable, D2D1::RectF(274.0f, 151.0f, 316.0f, 173.0f), L"", ControlKind::Toggle, m_currentConfig.api.enabled });
 
-            outLabels.push_back({ D2D1::RectF(36.0f, 180.0f, 110.0f, 204.0f), L"바인딩 IP" });
+            outLabels.push_back({ D2D1::RectF(36.0f, 180.0f, 110.0f, 204.0f), UiLanguage::Pick(L"바인딩 IP", L"Bind IP") });
             outInputFrames.push_back({ D2D1::RectF(116.0f, 178.0f, 316.0f, 206.0f), m_ipFocused });
 
-            outLabels.push_back({ D2D1::RectF(36.0f, 214.0f, 110.0f, 238.0f), L"포트 번호" });
+            outLabels.push_back({ D2D1::RectF(36.0f, 214.0f, 110.0f, 238.0f), UiLanguage::Pick(L"포트 번호", L"Port") });
             outInputFrames.push_back({ D2D1::RectF(116.0f, 212.0f, 216.0f, 240.0f), m_portFocused });
-            outLabels.push_back({ D2D1::RectF(224.0f, 214.0f, 320.0f, 238.0f), L"(기본 49152)", true });
+            outLabels.push_back({ D2D1::RectF(224.0f, 214.0f, 320.0f, 238.0f), UiLanguage::Pick(L"(기본 49152)", L"(Default 49152)"), true });
 
             std::wstring statusText;
             if (m_apiStatusProvider)
@@ -1004,41 +1062,50 @@ void SettingsView::BuildActiveTabLayout(
                 statusText = L"ws" + m_currentConfig.api.HttpUrl().substr(4) + L"api/v1";
             }
 
-            outCards.push_back({ D2D1::RectF(344.0f, 112.0f, 600.0f, 248.0f), L"빠른 연결 및 제어" });
+            outCards.push_back({ D2D1::RectF(344.0f, 112.0f, 600.0f, 248.0f), UiLanguage::Pick(L"빠른 연결 및 제어", L"Quick Connect & Test") });
             outLabels.push_back({ D2D1::RectF(358.0f, 150.0f, 586.0f, 174.0f), statusText, false });
-            outControls.push_back({ kIdApiPage, D2D1::RectF(358.0f, 178.0f, 586.0f, 206.0f), L"켜고 테스트창 열기", ControlKind::Button, false, false, true });
-            outControls.push_back({ kIdApiCopy, D2D1::RectF(358.0f, 212.0f, 586.0f, 240.0f), L"WebSocket 주소 복사" });
+            outControls.push_back({ kIdApiPage, D2D1::RectF(358.0f, 178.0f, 586.0f, 206.0f), UiLanguage::Pick(L"켜고 테스트창 열기", L"Enable & Open Test Page"), ControlKind::Button, false, false, true });
+            outControls.push_back({ kIdApiCopy, D2D1::RectF(358.0f, 212.0f, 586.0f, 240.0f), UiLanguage::Pick(L"WebSocket 주소 복사", L"Copy WebSocket URL") });
 
-            outCards.push_back({ D2D1::RectF(20.0f, 258.0f, 600.0f, 412.0f), L"API 빠른 가이드 (스크롤 가능)", L"v1 JSON" });
+            outCards.push_back({ D2D1::RectF(20.0f, 258.0f, 600.0f, 412.0f), UiLanguage::Pick(L"API 빠른 가이드 (스크롤 가능)", L"API Quick Guide (Scrollable)"), L"v1 JSON" });
             outScrollBox.active = true;
             outScrollBox.containerRect = D2D1::RectF(34.0f, 300.0f, 444.0f, 400.0f);
-            outScrollBox.text = kApiGuideFullText;
+            outScrollBox.text = GetApiGuideText();
             outScrollBox.scrollOffset = m_apiSummaryScroll;
             PrepareScrollBoxMetrics(outScrollBox);
             m_apiSummaryScroll = outScrollBox.scrollOffset;
 
-            outControls.push_back({ kIdApiGuide, D2D1::RectF(456.0f, 300.0f, 586.0f, 330.0f), L"상세 가이드 확대", ControlKind::Button, false, false, true });
-            outControls.push_back({ kIdApiCopyGuide, D2D1::RectF(456.0f, 335.0f, 586.0f, 365.0f), L"가이드 복사" });
-            outControls.push_back({ kIdApiOpenReadme, D2D1::RectF(456.0f, 370.0f, 586.0f, 400.0f), L"README.md 열기" });
+            outControls.push_back({ kIdApiGuide, D2D1::RectF(456.0f, 300.0f, 586.0f, 330.0f), UiLanguage::Pick(L"상세 가이드 확대", L"Expand Guide"), ControlKind::Button, false, false, true });
+            outControls.push_back({ kIdApiCopyGuide, D2D1::RectF(456.0f, 335.0f, 586.0f, 365.0f), UiLanguage::Pick(L"가이드 복사", L"Copy Guide") });
+            outControls.push_back({ kIdApiOpenReadme, D2D1::RectF(456.0f, 370.0f, 586.0f, 400.0f), UiLanguage::Pick(L"README.md 열기", L"Open README") });
         }
     }
-    else if (m_activeTab == 5) // 정보
+    else if (m_activeTab == 5) // 정보 / About
     {
+        const AppLanguage activeLang = UiLanguage::Get();
         outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 600.0f, 364.0f),
-                             m_showingLicenses ? L"오픈소스 라이선스 전문" : L"NextVideoPlayer 정보" });
+                             m_showingLicenses
+                                 ? UiLanguage::Pick(activeLang, L"오픈소스 라이선스 전문", L"Third-Party Licenses")
+                                 : UiLanguage::Pick(activeLang, L"NextVideoPlayer 정보", L"About NextVideoPlayer") });
         outScrollBox.active = true;
         outScrollBox.containerRect = D2D1::RectF(34.0f, 156.0f, 586.0f, 352.0f);
-        outScrollBox.text = m_showingLicenses ? AppInfo::LicenseText(m_hInstance) : m_appInfo.displayText;
+        outScrollBox.text = m_showingLicenses
+            ? AppInfo::LicenseText(m_hInstance, activeLang)
+            : m_appInfo.GetDisplayText(activeLang);
         outScrollBox.scrollOffset = m_infoScroll;
         PrepareScrollBoxMetrics(outScrollBox);
         m_infoScroll = outScrollBox.scrollOffset;
 
-        outControls.push_back({ kIdInfoEmail, D2D1::RectF(20.0f, 374.0f, 204.0f, 408.0f), L"이메일 문의" });
+        outControls.push_back({ kIdInfoEmail, D2D1::RectF(20.0f, 374.0f, 204.0f, 408.0f), UiLanguage::Pick(activeLang, L"이메일 문의", L"Email Support") });
         outControls.push_back({ kIdInfoYoutube, D2D1::RectF(216.0f, 374.0f, 400.0f, 408.0f),
-                               m_appInfo.youtubeUrl.empty() ? L"YouTube 준비 중" : L"YouTube 채널",
+                               m_appInfo.youtubeUrl.empty()
+                                   ? UiLanguage::Pick(activeLang, L"YouTube 준비 중", L"YouTube (Coming Soon)")
+                                   : UiLanguage::Pick(activeLang, L"YouTube 채널", L"YouTube Channel"),
                                ControlKind::Button, false, m_appInfo.youtubeUrl.empty(), false });
         outControls.push_back({ kIdInfoLicense, D2D1::RectF(412.0f, 374.0f, 600.0f, 408.0f),
-                               m_showingLicenses ? L"앱 정보로 돌아가기" : L"라이선스 전문",
+                               m_showingLicenses
+                                   ? UiLanguage::Pick(activeLang, L"앱 정보로 돌아가기", L"Back to About")
+                                   : UiLanguage::Pick(activeLang, L"라이선스 전문", L"Licenses"),
                                ControlKind::Button, false, false, true });
     }
 }
@@ -1239,7 +1306,9 @@ void SettingsView::ExecuteControl(int controlId)
         ToggleApiGuide();
         break;
     case kIdApiCopyGuide:
-        CopyTextWithFeedback(kApiGuideFullText, L"API 가이드 전체 내용이 클립보드에 복사되었습니다.");
+        CopyTextWithFeedback(
+            GetApiGuideText(),
+            UiLanguage::Pick(L"API 가이드 전체 내용이 클립보드에 복사되었습니다.", L"Copied full API guide to clipboard."));
         break;
     case kIdApiOpenReadme:
         OpenApiReadme();
@@ -1331,6 +1400,12 @@ void SettingsView::ExecuteControl(int controlId)
         break;
     case kIdPlaylist:
         DispatchParentCommand(IDM_VIEW_PLAYLIST, true);
+        break;
+    case kIdLangKo:
+        m_currentConfig.language = AppLanguage::Korean;
+        break;
+    case kIdLangEn:
+        m_currentConfig.language = AppLanguage::English;
         break;
     }
 
@@ -1469,10 +1544,21 @@ void SettingsView::DrawToTarget(ID2D1RenderTarget* rt, D2D1_SIZE_F size, bool is
 
     // 1. Header
     DrawGearIcon(rt, 34.0f, kHeaderHeight * 0.5f, 9.0f);
-    rt->DrawTextW(L"환경설정", 4, m_titleFormat.Get(),
-        D2D1::RectF(52.0f, 8.0f, 126.0f, kHeaderHeight - 6.0f), m_brushes.text.Get());
-    rt->DrawTextW(L"(Preferences)", 13, m_subTitleFormat.Get(),
-        D2D1::RectF(126.0f, 10.0f, 240.0f, kHeaderHeight - 6.0f), m_brushes.mutedText.Get());
+    if (UiLanguage::IsEnglish())
+    {
+        const wchar_t* title = L"Settings";
+        rt->DrawTextW(title, static_cast<UINT32>(wcslen(title)), m_titleFormat.Get(),
+            D2D1::RectF(52.0f, 8.0f, 240.0f, kHeaderHeight - 6.0f), m_brushes.text.Get());
+    }
+    else
+    {
+        const wchar_t* title = L"환경설정";
+        const wchar_t* sub = L"(Preferences)";
+        rt->DrawTextW(title, static_cast<UINT32>(wcslen(title)), m_titleFormat.Get(),
+            D2D1::RectF(52.0f, 8.0f, 126.0f, kHeaderHeight - 6.0f), m_brushes.text.Get());
+        rt->DrawTextW(sub, static_cast<UINT32>(wcslen(sub)), m_subTitleFormat.Get(),
+            D2D1::RectF(126.0f, 10.0f, 240.0f, kHeaderHeight - 6.0f), m_brushes.mutedText.Get());
+    }
 
     const D2D1_RECT_F rcClose = GetCloseButtonRect();
     if (m_hoveredId == kIdCloseBtn)
@@ -1490,7 +1576,9 @@ void SettingsView::DrawToTarget(ID2D1RenderTarget* rt, D2D1_SIZE_F size, bool is
     rt->FillRoundedRectangle(tabTrack, m_brushes.tabTrackBg.Get());
     rt->DrawRoundedRectangle(tabTrack, m_brushes.tabTrackBorder.Get(), 1.0f);
 
-    const wchar_t* tabNames[kTabCount] = { L"파일", L"재생", L"자막", L"보기", L"API", L"정보" };
+    const wchar_t* tabNamesKo[kTabCount] = { L"파일", L"재생", L"자막", L"보기", L"API", L"정보" };
+    const wchar_t* tabNamesEn[kTabCount] = { L"File", L"Playback", L"Subtitle", L"View", L"API", L"About" };
+    const wchar_t* const* tabNames = UiLanguage::IsEnglish() ? tabNamesEn : tabNamesKo;
     for (int i = 0; i < kTabCount; ++i)
     {
         const D2D1_RECT_F rcTab = GetTabRect(i);
@@ -1569,7 +1657,7 @@ void SettingsView::DrawToTarget(ID2D1RenderTarget* rt, D2D1_SIZE_F size, bool is
         rt->DrawRoundedRectangle(rr, frame.focused ? m_brushes.cyan.Get() : m_brushes.insetBorder.Get(), frame.focused ? 1.4f : 1.0f);
     }
 
-    if (isPreview && inputFrames.size() >= 2)
+    if (isPreview && m_activeTab == 4 && inputFrames.size() >= 2)
     {
         rt->DrawTextW(m_currentConfig.api.ip.c_str(), static_cast<UINT32>(m_currentConfig.api.ip.length()),
             m_subTitleFormat.Get(), D2D1::RectF(inputFrames[0].rect.left + 10.0f, inputFrames[0].rect.top, inputFrames[0].rect.right - 8.0f, inputFrames[0].rect.bottom),
@@ -1689,7 +1777,9 @@ void SettingsView::DrawToTarget(ID2D1RenderTarget* rt, D2D1_SIZE_F size, bool is
         m_brushes.divider.Get(), 1.0f);
 
     const bool hasFeedback = !m_footerFeedback.empty() && GetTickCount64() < m_feedbackExpireTick;
-    const std::wstring footerHint = hasFeedback ? m_footerFeedback : L"ESC 닫기  ·  변경 후 [저장]을 누르면 즉시 반영됩니다.";
+    const std::wstring footerHint = hasFeedback
+        ? m_footerFeedback
+        : std::wstring(UiLanguage::Pick(L"ESC 닫기  ·  변경 후 [저장]을 누르면 즉시 반영됩니다.", L"ESC to close  ·  Click [Save] to apply changes."));
     rt->DrawTextW(
         footerHint.c_str(),
         static_cast<UINT32>(footerHint.length()),
@@ -1697,23 +1787,25 @@ void SettingsView::DrawToTarget(ID2D1RenderTarget* rt, D2D1_SIZE_F size, bool is
         D2D1::RectF(20.0f, 436.0f, 392.0f, 470.0f),
         hasFeedback ? m_brushes.cyan.Get() : m_brushes.mutedText.Get());
 
-    // [취소] Pill
+    // [취소] / [Cancel] Pill
     const D2D1_RECT_F rcCancel = GetCancelButtonRect();
     const D2D1_ROUNDED_RECT rrCancel = D2D1::RoundedRect(rcCancel, 17.0f, 17.0f);
     rt->FillRoundedRectangle(rrCancel,
         (m_pressedId == kIdBtnCancel) ? m_brushes.btnPressed.Get() : ((m_hoveredId == kIdBtnCancel) ? m_brushes.btnHover.Get() : m_brushes.btnBg.Get()));
     rt->DrawRoundedRectangle(rrCancel,
         (m_hoveredId == kIdBtnCancel) ? m_brushes.cyan.Get() : m_brushes.btnBorder.Get(), 1.0f);
-    rt->DrawTextW(L"취소", 2, m_btnFormat.Get(), rcCancel,
+    const wchar_t* cancelText = UiLanguage::Pick(L"취소", L"Cancel");
+    rt->DrawTextW(cancelText, static_cast<UINT32>(wcslen(cancelText)), m_btnFormat.Get(), rcCancel,
         (m_hoveredId == kIdBtnCancel) ? m_brushes.text.Get() : m_brushes.subText.Get());
 
-    // [저장] Glowing Cyan Pill
+    // [저장] / [Save] Glowing Cyan Pill
     const D2D1_RECT_F rcSave = GetSaveButtonRect();
     const D2D1_ROUNDED_RECT rrGlow = D2D1::RoundedRect(
         D2D1::RectF(rcSave.left - 2.0f, rcSave.top - 2.0f, rcSave.right + 2.0f, rcSave.bottom + 2.0f), 19.0f, 19.0f);
     rt->DrawRoundedRectangle(rrGlow, m_brushes.cyanGlow.Get(), 3.2f);
     rt->FillRoundedRectangle(D2D1::RoundedRect(rcSave, 17.0f, 17.0f), m_brushes.saveGrad.Get());
-    rt->DrawTextW(L"저장", 2, m_btnBoldFormat.Get(), rcSave, m_brushes.darkText.Get());
+    const wchar_t* saveText = UiLanguage::Pick(L"저장", L"Save");
+    rt->DrawTextW(saveText, static_cast<UINT32>(wcslen(saveText)), m_btnBoldFormat.Get(), rcSave, m_brushes.darkText.Get());
 
     if (isPreview)
     {

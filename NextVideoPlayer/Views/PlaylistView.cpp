@@ -1,6 +1,7 @@
 #include "Views/PlaylistView.h"
 #include "Views/FileDialogs.h"
 #include "Views/FontHelper.h"
+#include "Models/UiLanguage.h"
 #include <dwmapi.h>
 #include <imm.h>
 #include <shobjidl.h>
@@ -79,7 +80,7 @@ bool PlaylistView::Initialize(HINSTANCE instance, HWND owner)
     m_hwnd = CreateWindowExW(
         0,
         kClassName,
-        L"재생목록 (Playlist)",
+        UiLanguage::Pick(L"재생목록 (Playlist)", L"Playlist"),
         WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
         posX,
         posY,
@@ -763,16 +764,26 @@ void PlaylistView::Draw()
 
     // 2. Sub-header & Search Box
     {
+        const wchar_t* playlistTitle = UiLanguage::Pick(L"재생목록 (Playlist)", L"Playlist");
+        if (m_hwnd)
+        {
+            SetWindowTextW(m_hwnd, playlistTitle);
+        }
         m_renderTarget->DrawTextW(
-            L"재생목록 (Playlist)",
-            15,
+            playlistTitle,
+            static_cast<UINT32>(wcslen(playlistTitle)),
             m_titleFormat.Get(),
             D2D1::RectF(24.0f, 46.0f, 224.0f, 84.0f),
             m_textBrush.Get());
 
         // Count pill badge
         wchar_t countBuf[32]{};
-        swprintf_s(countBuf, L"%zu개 항목", m_items.size());
+        swprintf_s(
+            countBuf,
+            UiLanguage::IsEnglish()
+                ? (m_items.size() == 1 ? L"%zu item" : L"%zu items")
+                : L"%zu개 항목",
+            m_items.size());
         D2D1_RECT_F rcCount = D2D1::RectF(222.0f, 53.0f, 288.0f, 77.0f);
         D2D1_ROUNDED_RECT pillCount = D2D1::RoundedRect(rcCount, 12.0f, 12.0f);
         m_renderTarget->FillRoundedRectangle(pillCount, m_badgeBgBrush.Get());
@@ -791,7 +802,9 @@ void PlaylistView::Draw()
         m_renderTarget->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(sx, sy), 5.0f, 5.0f), m_subTextBrush.Get(), 1.4f);
         m_renderTarget->DrawLine(D2D1::Point2F(sx + 3.6f, sy + 3.6f), D2D1::Point2F(sx + 7.5f, sy + 7.5f), m_subTextBrush.Get(), 1.5f);
 
-        std::wstring displaySearch = m_searchQuery.empty() ? L"목록 검색..." : m_searchQuery;
+        std::wstring displaySearch = m_searchQuery.empty()
+            ? std::wstring(UiLanguage::Pick(L"목록 검색...", L"Search playlist..."))
+            : m_searchQuery;
         m_renderTarget->DrawTextW(
             displaySearch.c_str(),
             static_cast<UINT32>(displaySearch.length()),
@@ -811,8 +824,12 @@ void PlaylistView::Draw()
     if (m_filteredIndices.empty())
     {
         const wchar_t* emptyMsg = m_items.empty()
-            ? L"재생목록이 비어 있습니다. 아래 [+ 파일 추가] 버튼을 눌러 영상을 추가하세요."
-            : L"검색어와 일치하는 동영상이 없습니다.";
+            ? UiLanguage::Pick(
+                L"재생목록이 비어 있습니다. 아래 [+ 파일 추가] 버튼을 눌러 영상을 추가하세요.",
+                L"Playlist is empty. Click [+ Add Files] below to add videos.")
+            : UiLanguage::Pick(
+                L"검색어와 일치하는 동영상이 없습니다.",
+                L"No matching videos found.");
         m_renderTarget->DrawTextW(
             emptyMsg,
             static_cast<UINT32>(wcslen(emptyMsg)),
@@ -1016,11 +1033,17 @@ void PlaylistView::Draw()
         m_separatorBrush.Get(),
         1.0f);
 
-    const wchar_t* footerLabels[3] = {
+    const wchar_t* footerLabelsKo[3] = {
         L"+  파일 추가 (Add)",
         L"▶  선택 재생 (Play)",
         L"비우기 (Clear)"
     };
+    const wchar_t* footerLabelsEn[3] = {
+        L"+  Add Files",
+        L"▶  Play Selected",
+        L"Clear"
+    };
+    const wchar_t* const* footerLabels = UiLanguage::IsEnglish() ? footerLabelsEn : footerLabelsKo;
 
     for (int i = 0; i < 3; ++i)
     {

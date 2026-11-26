@@ -43,6 +43,7 @@ void ControlBarPresenter::Initialize()
 void ControlBarPresenter::Refresh(bool topMost, bool playlistOpen)
 {
     ControlBarState state{};
+    state.language = UiLanguage::Get();
     state.playbackState = m_video.GetState();
     state.position = m_video.GetPosition();
     state.duration = m_video.GetDuration();

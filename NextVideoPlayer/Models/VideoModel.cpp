@@ -1,6 +1,7 @@
 #include "Models/VideoModel.h"
 #include "Models/PlaybackSpeed.h"
 #include "Models/SubtitleNormalizer.h"
+#include "Models/UiLanguage.h"
 #include <algorithm>
 #include <clocale>
 #include <cstring>
@@ -602,17 +603,20 @@ std::wstring VideoModel::GetActiveSubtitleName() const
                 }
                 else
                 {
+                    const wchar_t* embedded = UiLanguage::Pick(L"내장 자막", L"Embedded");
                     if (!title.empty())
                     {
-                        return lang.empty() ? (L"내장 자막: " + title) : (L"내장 자막: " + title + L" (" + lang + L")");
+                        return lang.empty()
+                            ? (std::wstring(embedded) + L": " + title)
+                            : (std::wstring(embedded) + L": " + title + L" (" + lang + L")");
                     }
                     if (!lang.empty())
                     {
-                        return L"내장 자막 (" + lang + L")";
+                        return std::wstring(embedded) + L" (" + lang + L")";
                     }
                     if (trackId >= 0)
                     {
-                        return L"내장 자막 #" + std::to_wstring(trackId);
+                        return std::wstring(embedded) + L" #" + std::to_wstring(trackId);
                     }
                 }
                 return {};

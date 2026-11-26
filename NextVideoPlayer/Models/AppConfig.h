@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Models/ApiSettings.h"
+#include "Models/UiLanguage.h"
 
 struct AppConfig
 {
+    AppLanguage language = AppLanguage::Korean;
     bool repeatEnabled = false;
     int seekStepSeconds = 5;
     int volume = 100;

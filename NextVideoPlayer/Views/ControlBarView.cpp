@@ -1,6 +1,7 @@
 #include "Views/ControlBarView.h"
 #include "Views/FontHelper.h"
 #include "Models/PlaybackSpeed.h"
+#include "Models/UiLanguage.h"
 #include <dwmapi.h>
 #include <imm.h>
 #include <algorithm>
@@ -583,9 +584,9 @@ void ControlBarView::Draw(HDC hdc)
     DrawButton(m_btnPlaylist, L"\uE90B", m_iconTextFormat.Get(), m_state.playlistOpen);
     rightX -= 42.0f;
 
-    // Subtitle Toggle (Korean UI text in NanumSquare)
+    // Subtitle Toggle
     m_btnSub = D2D1::RectF(rightX - 48.0f, rowTop, rightX, rowBottom);
-    DrawButton(m_btnSub, L"자막", m_uiTextFormat.Get(), m_state.subtitleVisible);
+    DrawButton(m_btnSub, UiLanguage::Pick(m_state.language, L"자막", L"Sub"), m_uiTextFormat.Get(), m_state.subtitleVisible);
     rightX -= 54.0f;
 
     // Repeat: \uE8EE (🔁) - Default OFF

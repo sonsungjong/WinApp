@@ -105,6 +105,9 @@
     <ClInclude Include="Models\SubtitleNormalizer.h">
       <Filter>Models</Filter>
     </ClInclude>
+    <ClInclude Include="Models\UiLanguage.h">
+      <Filter>Models</Filter>
+    </ClInclude>
     <ClInclude Include="Models\VideoModel.h">
       <Filter>Models</Filter>
     </ClInclude>

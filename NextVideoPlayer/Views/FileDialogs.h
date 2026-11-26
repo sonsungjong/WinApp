@@ -1,6 +1,7 @@
 #pragma once
 
 #include "framework.h"
+#include "Models/UiLanguage.h"
 
 namespace FileDialogs
 {
@@ -16,8 +17,8 @@ namespace FileDialogs
                 FOS_PATHMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR))) return {};
 
         const COMDLG_FILTERSPEC filters[] = {
-            { L"동영상 파일", L"*.mp4;*.mkv;*.avi;*.wmv;*.mov;*.webm;*.flv;*.ts;*.m4v" },
-            { L"모든 파일", L"*.*" }
+            { UiLanguage::Pick(L"동영상 파일", L"Video Files"), L"*.mp4;*.mkv;*.avi;*.wmv;*.mov;*.webm;*.flv;*.ts;*.m4v" },
+            { UiLanguage::Pick(L"모든 파일", L"All Files"), L"*.*" }
         };
         if (FAILED(dialog->SetFileTypes(ARRAYSIZE(filters), filters)) ||
             FAILED(dialog->Show(owner))) return {};

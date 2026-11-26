@@ -4,6 +4,7 @@
 bool ControlBarModel::UpdateState(const ControlBarState& newState)
 {
     bool visualChanged = !m_initialized ||
+        (m_state.language != newState.language) ||
         (m_state.playbackState != newState.playbackState) ||
         (static_cast<int>(m_state.position * 5.0) != static_cast<int>(newState.position * 5.0)) ||
         (static_cast<int>(m_state.duration * 5.0) != static_cast<int>(newState.duration * 5.0)) ||

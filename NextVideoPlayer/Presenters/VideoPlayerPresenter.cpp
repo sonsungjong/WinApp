@@ -1,4 +1,5 @@
 #include "Presenters/VideoPlayerPresenter.h"
+#include "Models/UiLanguage.h"
 #include <algorithm>
 #include <cwctype>
 #include <filesystem>
@@ -127,6 +128,7 @@ void VideoPlayerPresenter::OnShellActivationChanged(bool active)
 
 void VideoPlayerPresenter::ApplyConfig()
 {
+    UiLanguage::Set(m_config.language);
     m_model.SetRepeat(m_config.repeatEnabled);
     m_model.SetVolume(m_config.volume);
     m_model.SetMuted(m_config.muted);
@@ -179,7 +181,11 @@ void VideoPlayerPresenter::OnOpenSubtitleRequested()
         {
             owner = m_shell.GetHwnd();
         }
-        MessageBoxW(owner, L"동영상을 먼저 연 뒤 자막 파일을 불러올 수 있습니다.", L"자막 열기", MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(
+            owner,
+            UiLanguage::Pick(L"동영상을 먼저 연 뒤 자막 파일을 불러올 수 있습니다.", L"Please open a video file before loading subtitles."),
+            UiLanguage::Pick(L"자막 열기", L"Open Subtitle"),
+            MB_OK | MB_ICONINFORMATION);
         return;
     }
     const auto path = m_player.PromptOpenSubtitleFile();
@@ -246,14 +252,21 @@ void VideoPlayerPresenter::UpdateView()
     {
         m_player.SetVideoVisible(false);
         m_shell.SetWindowTitle(L"NextVideoPlayer");
-        m_player.SetStatusText(L"동영상 파일을 열거나 창으로 드래그하세요.");
+        m_player.SetStatusText(UiLanguage::Pick(
+            L"동영상 파일을 열거나 창으로 드래그하세요.",
+            L"Open a video file or drag and drop it here."));
         return;
     }
     auto state = m_model.GetState();
     m_player.SetVideoVisible(state != PlaybackState::Stopped);
-    const wchar_t* label = state == PlaybackState::Playing ? L"재생 중" : state == PlaybackState::Paused ? L"일시정지" : L"정지";
+    const wchar_t* label = state == PlaybackState::Playing
+        ? UiLanguage::Pick(L"재생 중", L"Playing")
+        : state == PlaybackState::Paused
+            ? UiLanguage::Pick(L"일시정지", L"Paused")
+            : UiLanguage::Pick(L"정지", L"Stopped");
     auto name = std::filesystem::path(m_model.GetFilePath()).filename().wstring();
-    auto text = name + L" (" + label + L")" + (m_model.IsRepeatEnabled() ? L" [반복 ON]" : L"");
+    auto text = name + L" (" + label + L")" +
+        (m_model.IsRepeatEnabled() ? UiLanguage::Pick(L" [반복 ON]", L" [Repeat ON]") : L"");
     m_shell.SetWindowTitle(L"NextVideoPlayer - " + text);
     m_player.SetStatusText(text);
 }

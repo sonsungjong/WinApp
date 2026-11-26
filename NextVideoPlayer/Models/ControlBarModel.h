@@ -2,9 +2,11 @@
 
 #include "framework.h"
 #include "Models/IVideoModel.h"
+#include "Models/UiLanguage.h"
 
 struct ControlBarState
 {
+    AppLanguage language = AppLanguage::Korean;
     PlaybackState playbackState = PlaybackState::Stopped;
     double position = 0.0;
     double duration = 0.0;

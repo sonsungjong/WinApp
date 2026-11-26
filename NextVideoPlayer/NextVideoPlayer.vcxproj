@@ -220,6 +220,7 @@ if /I not "$(SkipPackagePostBuild)"=="true" powershell.exe -NoProfile -Execution
     <ClInclude Include="Models\ControlBarModel.h" />
     <ClInclude Include="Models\IVideoModel.h" />
     <ClInclude Include="Models\SubtitleNormalizer.h" />
+    <ClInclude Include="Models\UiLanguage.h" />
     <ClInclude Include="Models\VideoModel.h" />
     <ClInclude Include="Presenters\ControlBarPresenter.h" />
     <ClInclude Include="Presenters\MainPresenter.h" />

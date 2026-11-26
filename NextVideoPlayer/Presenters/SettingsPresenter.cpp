@@ -47,6 +47,7 @@ bool SettingsPresenter::SaveWorkingSettings(bool apiOnly)
     current.field = m_workingConfig.field
     if (!apiOnly)
     {
+        MERGE_SETTING(language);
         MERGE_SETTING(repeatEnabled);
         MERGE_SETTING(seekStepSeconds);
         MERGE_SETTING(volume);

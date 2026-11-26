@@ -1,5 +1,6 @@
 #include "Views/MainView.h"
 #include "Views/FontHelper.h"
+#include "Models/UiLanguage.h"
 #include "Resource.h"
 #include <dwmapi.h>
 #include <imm.h>
@@ -336,22 +337,58 @@ LRESULT MainView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
 
     case WM_CONTEXTMENU:
     {
-        if (m_hMenu)
+        HMENU hPopup = CreatePopupMenu();
+        if (hPopup)
         {
-            HMENU hPopup = CreatePopupMenu();
-            if (hPopup)
+            HMENU hFile = CreatePopupMenu();
+            HMENU hPlay = CreatePopupMenu();
+            HMENU hSub = CreatePopupMenu();
+            HMENU hView = CreatePopupMenu();
+            if (hFile && hPlay && hSub && hView)
             {
-                const wchar_t* titles[] = { L"파일(&F)", L"재생(&P)", L"자막(&S)", L"보기(&V)" };
-                int added = 0;
-                for (int i = 0; i < 4; ++i)
-                {
-                    HMENU hSub = GetSubMenu(m_hMenu, i);
-                    if (hSub)
-                    {
-                        AppendMenuW(hPopup, MF_POPUP, reinterpret_cast<UINT_PTR>(hSub), titles[i]);
-                        ++added;
-                    }
-                }
+                AppendMenuW(hFile, MF_STRING, IDM_FILE_OPEN, UiLanguage::Pick(L"동영상 열기(&O)...\tCtrl+O", L"&Open Video...\tCtrl+O"));
+                AppendMenuW(hFile, MF_STRING, IDM_SUBTITLE_OPEN, UiLanguage::Pick(L"자막 열기(&S)...\tCtrl+Shift+O", L"Open &Subtitle...\tCtrl+Shift+O"));
+                AppendMenuW(hFile, MF_STRING, IDM_SCREENSHOT, UiLanguage::Pick(L"화면 캡처(&C)", L"&Capture Screenshot"));
+                AppendMenuW(hFile, MF_SEPARATOR, 0, nullptr);
+                AppendMenuW(hFile, MF_STRING, IDM_EXIT, UiLanguage::Pick(L"끝내기(&X)", L"E&xit"));
+
+                AppendMenuW(hPlay, MF_STRING, IDM_PLAY_PAUSE, UiLanguage::Pick(L"재생/일시정지(&P)\tSpace", L"&Play/Pause\tSpace"));
+                AppendMenuW(hPlay, MF_STRING, IDM_STOP, UiLanguage::Pick(L"정지(&S)", L"&Stop"));
+                AppendMenuW(hPlay, MF_STRING, IDM_PREV_FILE, UiLanguage::Pick(L"이전 파일(&V)", L"Pre&vious File"));
+                AppendMenuW(hPlay, MF_STRING, IDM_NEXT_FILE, UiLanguage::Pick(L"다음 파일(&N)", L"&Next File"));
+                AppendMenuW(hPlay, MF_SEPARATOR, 0, nullptr);
+                AppendMenuW(hPlay, MF_STRING | (m_menuRepeat ? MF_CHECKED : MF_UNCHECKED),
+                    IDM_REPEAT_TOGGLE, UiLanguage::Pick(L"반복 재생(&R)", L"&Repeat"));
+                AppendMenuW(hPlay, MF_STRING, IDM_AB_SET_A, UiLanguage::Pick(L"구간 반복 시작점(&A)\t[", L"Set A-B &Start\t["));
+                AppendMenuW(hPlay, MF_STRING, IDM_AB_SET_B, UiLanguage::Pick(L"구간 반복 종료점(&B)\t]", L"Set A-B &End\t]"));
+                AppendMenuW(hPlay, MF_STRING, IDM_AB_CLEAR, UiLanguage::Pick(L"구간 반복 해제(&C)\t\\", L"&Clear A-B Loop\t\\"));
+
+                AppendMenuW(hSub, MF_STRING, IDM_SUBTITLE_OPEN, UiLanguage::Pick(L"자막 열기(&O)...\tCtrl+Shift+O", L"&Open Subtitle...\tCtrl+Shift+O"));
+                AppendMenuW(hSub, MF_SEPARATOR, 0, nullptr);
+                AppendMenuW(hSub, MF_STRING | (m_menuSubVisible ? MF_CHECKED : MF_UNCHECKED),
+                    IDM_SUB_TOGGLE, UiLanguage::Pick(L"자막 표시(&V)\tS", L"Show &Subtitles\tS"));
+                AppendMenuW(hSub, MF_SEPARATOR, 0, nullptr);
+                AppendMenuW(hSub, MF_STRING, IDM_SUB_DELAY_MINUS, UiLanguage::Pick(L"싱크 0.5초 빠름(&E)", L"Sync -0.5s (&Earlier)"));
+                AppendMenuW(hSub, MF_STRING, IDM_SUB_DELAY_PLUS, UiLanguage::Pick(L"싱크 0.5초 느림(&L)", L"Sync +0.5s (&Later)"));
+                AppendMenuW(hSub, MF_SEPARATOR, 0, nullptr);
+                AppendMenuW(hSub, MF_STRING, IDM_SUB_SCALE_PLUS, UiLanguage::Pick(L"글자 크기 확대(&I)", L"&Increase Font Size"));
+                AppendMenuW(hSub, MF_STRING, IDM_SUB_SCALE_MINUS, UiLanguage::Pick(L"글자 크기 축소(&D)", L"&Decrease Font Size"));
+                AppendMenuW(hSub, MF_STRING, IDM_SUB_POS_UP, UiLanguage::Pick(L"위치 위로(&U)", L"Move &Up"));
+                AppendMenuW(hSub, MF_STRING, IDM_SUB_POS_DOWN, UiLanguage::Pick(L"위치 아래로(&W)", L"Move Do&wn"));
+
+                AppendMenuW(hView, MF_STRING | (m_isFullscreen ? MF_CHECKED : MF_UNCHECKED),
+                    IDM_VIEW_FULLSCREEN, UiLanguage::Pick(L"전체화면(&F)\tEnter", L"&Fullscreen\tEnter"));
+                AppendMenuW(hView, MF_STRING | (m_menuTopMost ? MF_CHECKED : MF_UNCHECKED),
+                    IDM_VIEW_TOPMOST, UiLanguage::Pick(L"항상 위(&T)", L"Always on &Top"));
+                AppendMenuW(hView, MF_STRING, IDM_VIEW_PLAYLIST, UiLanguage::Pick(L"재생목록(&L)...\tF3", L"Play&list...\tF3"));
+                AppendMenuW(hView, MF_SEPARATOR, 0, nullptr);
+                AppendMenuW(hView, MF_STRING, IDM_VIEW_SETTINGS, UiLanguage::Pick(L"환경설정(&S)...", L"&Settings..."));
+
+                AppendMenuW(hPopup, MF_POPUP, reinterpret_cast<UINT_PTR>(hFile), UiLanguage::Pick(L"파일(&F)", L"&File"));
+                AppendMenuW(hPopup, MF_POPUP, reinterpret_cast<UINT_PTR>(hPlay), UiLanguage::Pick(L"재생(&P)", L"&Playback"));
+                AppendMenuW(hPopup, MF_POPUP, reinterpret_cast<UINT_PTR>(hSub), UiLanguage::Pick(L"자막(&S)", L"&Subtitles"));
+                AppendMenuW(hPopup, MF_POPUP, reinterpret_cast<UINT_PTR>(hView), UiLanguage::Pick(L"보기(&V)", L"&View"));
+
                 int x = GET_X_LPARAM(lParam);
                 int y = GET_Y_LPARAM(lParam);
                 if (x == -1 && y == -1)
@@ -364,12 +401,15 @@ LRESULT MainView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
                     y = pt.y;
                 }
                 TrackPopupMenuEx(hPopup, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON, x, y, m_hWnd, nullptr);
-                for (int i = 0; i < added; ++i)
-                {
-                    RemoveMenu(hPopup, 0, MF_BYPOSITION);
-                }
-                DestroyMenu(hPopup);
             }
+            else
+            {
+                if (hFile) DestroyMenu(hFile);
+                if (hPlay) DestroyMenu(hPlay);
+                if (hSub) DestroyMenu(hSub);
+                if (hView) DestroyMenu(hView);
+            }
+            DestroyMenu(hPopup);
         }
         return 0;
     }

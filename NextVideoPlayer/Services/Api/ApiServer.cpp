@@ -2,6 +2,7 @@
 #include "Services/Api/ApiTypes.h"
 #include "Services/Api/ApiControlPage.h"
 #include "Services/Api/TextEncoding.h"
+#include "Models/UiLanguage.h"
 #pragma warning(push)
 #pragma warning(disable : 4200) // Upstream C headers use flexible-array members.
 #include <libwebsockets.h>
@@ -32,13 +33,30 @@ struct ApiServer::Impl
         ConnectionId id;
         std::string text;
     };
+    enum class StatusCode
+    {
+        Off,
+        InvalidConfig,
+        Starting,
+        ThreadFailed,
+        StartFailed,
+        Listening,
+        Disconnected,
+        Error
+    };
+    struct HttpResponseState
+    {
+        std::string_view page;
+        std::size_t offset = 0;
+    };
     ApiSettings settings;
     MessageHandler handler;
     std::thread thread;
     std::atomic<bool> stop{true}, listening{false};
     std::atomic<int> clientCount{0};
     mutable std::mutex statusMutex;
-    std::wstring status = L"API 꺼짐";
+    StatusCode statusCode = StatusCode::Off;
+    std::wstring statusUrl;
     std::mutex contextMutex, queueMutex;
     lws_context *context = nullptr;
     std::deque<Reply> outgoing;
@@ -47,14 +65,15 @@ struct ApiServer::Impl
     std::unordered_set<ConnectionId> closeIds;
     std::string latestState;
     std::unordered_map<lws *, Client> clients;
-    std::unordered_map<lws *, std::size_t> httpOffsets;
+    std::unordered_map<lws *, HttpResponseState> httpOffsets;
     ConnectionId nextId = 1;
     std::array<lws_protocols, 2> protocols{};
 
-    void SetStatus(std::wstring value)
+    void SetStatus(StatusCode code, std::wstring url = {})
     {
         std::lock_guard lock(statusMutex);
-        status = std::move(value);
+        statusCode = code;
+        statusUrl = std::move(url);
     }
     void Wake()
     {
@@ -180,11 +199,12 @@ struct ApiServer::Impl
                 lws_return_http_status(socket, HTTP_STATUS_NOT_FOUND, nullptr);
                 return -1;
             }
+            const std::string_view page = Api::GetControlPage(UiLanguage::IsEnglish());
             std::array<unsigned char, LWS_PRE + 1024> headers{};
             auto *start = headers.data() + LWS_PRE;
             auto *p = start;
             auto *end = headers.data() + headers.size();
-            if (lws_add_http_common_headers(socket, HTTP_STATUS_OK, "text/html; charset=utf-8", Api::ControlPage.size(),
+            if (lws_add_http_common_headers(socket, HTTP_STATUS_OK, "text/html; charset=utf-8", page.size(),
                                             &p, end))
                 return -1;
             if (lws_add_http_header_by_name(socket, reinterpret_cast<const unsigned char *>("x-frame-options:"),
@@ -195,7 +215,7 @@ struct ApiServer::Impl
                 return -1;
             if (lws_finalize_write_http_header(socket, start, &p, end))
                 return -1;
-            httpOffsets[socket] = 0;
+            httpOffsets[socket] = {page, 0};
             RequestWrite(socket);
             return 0;
         }
@@ -203,14 +223,14 @@ struct ApiServer::Impl
             auto found = httpOffsets.find(socket);
             if (found == httpOffsets.end())
                 return 0;
-            auto &offset = found->second;
-            const auto count = std::min<std::size_t>(4096, Api::ControlPage.size() - offset);
+            auto &resp = found->second;
+            const auto count = std::min<std::size_t>(4096, resp.page.size() - resp.offset);
             std::array<unsigned char, LWS_PRE + 4096> bytes{};
-            std::memcpy(bytes.data() + LWS_PRE, Api::ControlPage.data() + offset, count);
+            std::memcpy(bytes.data() + LWS_PRE, resp.page.data() + resp.offset, count);
             if (lws_write(socket, bytes.data() + LWS_PRE, count, LWS_WRITE_HTTP) < static_cast<int>(count))
                 return -1;
-            offset += count;
-            if (offset == Api::ControlPage.size())
+            resp.offset += count;
+            if (resp.offset == resp.page.size())
             {
                 httpOffsets.erase(found);
                 return lws_http_transaction_completed(socket) ? -1 : 0;
@@ -348,7 +368,7 @@ struct ApiServer::Impl
             local = lws_create_context(&info);
             if (!local)
             {
-                SetStatus(L"API를 시작할 수 없습니다. IP·포트를 확인하세요.");
+                SetStatus(StatusCode::StartFailed);
                 return;
             }
             {
@@ -356,13 +376,13 @@ struct ApiServer::Impl
                 context = local;
             }
             listening = true;
-            SetStatus(L"API 대기 중 " + settings.HttpUrl());
+            SetStatus(StatusCode::Listening, settings.HttpUrl());
             while (!stop)
             {
                 DrainOutgoing();
                 if (lws_service(local, 50) < 0)
                 {
-                    SetStatus(L"API 통신이 중단되었습니다. API 설정을 다시 적용하세요.");
+                    SetStatus(StatusCode::Disconnected);
                     break;
                 }
             }
@@ -370,11 +390,11 @@ struct ApiServer::Impl
         catch (const std::exception &error)
         {
             OutputDebugStringA(error.what());
-            SetStatus(L"API 오류가 발생했습니다.");
+            SetStatus(StatusCode::Error);
         }
         catch (...)
         {
-            SetStatus(L"API 오류가 발생했습니다.");
+            SetStatus(StatusCode::Error);
         }
         listening = false;
         {
@@ -408,11 +428,11 @@ void ApiServer::Start(const ApiSettings &settings)
         return;
     if (!settings.IsValid())
     {
-        m_impl->SetStatus(L"API의 IP와 1~65535 포트를 확인하세요.");
+        m_impl->SetStatus(Impl::StatusCode::InvalidConfig);
         return;
     }
     m_impl->stop = false;
-    m_impl->SetStatus(L"API 시작 중…");
+    m_impl->SetStatus(Impl::StatusCode::Starting);
     try
     {
         m_impl->thread = std::thread([self = m_impl.get()] { self->Run(); });
@@ -420,7 +440,7 @@ void ApiServer::Start(const ApiSettings &settings)
     catch (const std::exception &)
     {
         m_impl->stop = true;
-        m_impl->SetStatus(L"API 스레드를 시작할 수 없습니다.");
+        m_impl->SetStatus(Impl::StatusCode::ThreadFailed);
     }
 }
 void ApiServer::Stop()
@@ -438,7 +458,7 @@ void ApiServer::Stop()
     }
     m_impl->listening = false;
     m_impl->latestState.clear();
-    m_impl->SetStatus(L"API 꺼짐");
+    m_impl->SetStatus(Impl::StatusCode::Off);
 }
 void ApiServer::Send(ConnectionId id, std::string text)
 {
@@ -471,9 +491,51 @@ void ApiServer::Publish(std::string text)
 }
 std::wstring ApiServer::Status() const
 {
-    std::lock_guard lock(m_impl->statusMutex);
-    return m_impl->status +
-           (m_impl->listening ? L" / 연결 " + std::to_wstring(m_impl->clientCount.load()) + L"개" : L"");
+    Impl::StatusCode code{};
+    std::wstring url;
+    {
+        std::lock_guard lock(m_impl->statusMutex);
+        code = m_impl->statusCode;
+        url = m_impl->statusUrl;
+    }
+
+    std::wstring text;
+    switch (code)
+    {
+    case Impl::StatusCode::Off:
+        text = UiLanguage::Pick(L"API 꺼짐", L"API Off");
+        break;
+    case Impl::StatusCode::InvalidConfig:
+        text = UiLanguage::Pick(L"API의 IP와 1~65535 포트를 확인하세요.", L"Check IP and port (1-65535).");
+        break;
+    case Impl::StatusCode::Starting:
+        text = UiLanguage::Pick(L"API 시작 중…", L"Starting API…");
+        break;
+    case Impl::StatusCode::ThreadFailed:
+        text = UiLanguage::Pick(L"API 스레드를 시작할 수 없습니다.", L"Failed to start API thread.");
+        break;
+    case Impl::StatusCode::StartFailed:
+        text = UiLanguage::Pick(L"API를 시작할 수 없습니다. IP·포트를 확인하세요.", L"Failed to start API. Check IP and port.");
+        break;
+    case Impl::StatusCode::Listening:
+        text = std::wstring(UiLanguage::Pick(L"API 대기 중 ", L"Listening on ")) + url;
+        break;
+    case Impl::StatusCode::Disconnected:
+        text = UiLanguage::Pick(L"API 통신이 중단되었습니다. API 설정을 다시 적용하세요.", L"API stopped. Re-apply settings.");
+        break;
+    case Impl::StatusCode::Error:
+        text = UiLanguage::Pick(L"API 오류가 발생했습니다.", L"API error occurred.");
+        break;
+    }
+
+    if (m_impl->listening)
+    {
+        const int count = m_impl->clientCount.load();
+        text += UiLanguage::IsEnglish()
+            ? (L" / " + std::to_wstring(count) + L" connected")
+            : (L" / 연결 " + std::to_wstring(count) + L"개");
+    }
+    return text;
 }
 bool ApiServer::IsListening() const
 {

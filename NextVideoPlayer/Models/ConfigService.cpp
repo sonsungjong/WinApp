@@ -78,6 +78,10 @@ AppConfig ConfigService::Load() const
         return config;
     }
 
+    WCHAR langBuf[32]{};
+    GetPrivateProfileStringW(L"General", L"Language", L"ko", langBuf, 32, m_configPath.c_str());
+    config.language = UiLanguage::FromConfigValue(langBuf);
+
     config.repeatEnabled = GetPrivateProfileIntW(L"Playback", L"Repeat", 0, m_configPath.c_str()) != 0;
     config.seekStepSeconds = std::clamp(
         static_cast<int>(GetPrivateProfileIntW(L"Playback", L"SeekStepSeconds", 5, m_configPath.c_str())),
@@ -125,6 +129,7 @@ AppConfig ConfigService::Load() const
 void ConfigService::Save(const AppConfig& config) const
 {
     std::filesystem::create_directories(std::filesystem::path(m_configPath).parent_path());
+    WritePrivateProfileStringW(L"General", L"Language", UiLanguage::ToConfigValue(config.language), m_configPath.c_str());
     WritePrivateProfileStringW(L"Playback", L"Repeat", config.repeatEnabled ? L"1" : L"0", m_configPath.c_str());
     WritePrivateProfileStringW(L"Playback", L"SeekStepSeconds", std::to_wstring(config.seekStepSeconds).c_str(), m_configPath.c_str());
     WritePrivateProfileStringW(L"Playback", L"Volume", std::to_wstring(config.volume).c_str(), m_configPath.c_str());

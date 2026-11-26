@@ -48,4 +48,6 @@ public:
     virtual void SetOnTopMostToggled(std::function<void()> handler) = 0;
     virtual void SetOnSettingsRequested(std::function<void()> handler) = 0;
     virtual void SetOnFullscreenToggleRequested(std::function<void()> handler) = 0;
+    virtual void SetOnBookmarkAddRequested(std::function<void()> handler) = 0;
+    virtual void SetOnBookmarkManageRequested(std::function<void()> handler) = 0;
 };

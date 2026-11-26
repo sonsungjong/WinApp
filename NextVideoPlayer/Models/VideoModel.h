@@ -54,9 +54,14 @@ public:
     double GetSubtitleScale() const override;
     void AdjustSubtitlePos(int deltaPos) override;
     std::wstring GetActiveSubtitleName() const override;
+    std::vector<MediaTrackInfo> GetAudioTracks() const override;
+    std::vector<MediaTrackInfo> GetSubtitleTracks() const override;
+    bool SelectAudioTrack(std::int64_t trackId) override;
+    bool SelectSubtitleTrack(std::int64_t trackId) override;
 
     bool TakeScreenshot(const std::wstring& filePath) override;
 
+    void SetOnMediaLoaded(std::function<void()> handler) override;
     void SetOnPlaybackEnded(std::function<void()> handler) override;
 
     PlaybackState GetState() const override;
@@ -66,10 +71,12 @@ public:
     bool IsLoading() const override { return m_loading; }
     std::string GetMediaError() const override { return m_mediaError; }
     std::uint64_t GetMediaGeneration() const override { return m_mediaGeneration; }
+    bool ConsumeNaturalEnd() override;
 
 private:
     bool LoadFileInternal(const std::wstring& filePath);
     bool LoadSubtitleFileNow(const std::wstring& subFilePath);
+    std::vector<MediaTrackInfo> QueryTracks(const char* trackType) const;
     void TryAutoNormalizeOrLoadSmi();
     void CleanupTempSubtitles();
     static std::string ToUtf8(const std::wstring& wideStr);
@@ -81,6 +88,7 @@ private:
     std::int64_t m_eventEntryId = -1;
     bool m_mediaReady = false;
     bool m_loading = false;
+    bool m_naturalEndPending = false;
     std::string m_mediaError;
     std::uint64_t m_mediaGeneration=0;
     std::wstring m_filePath;
@@ -104,5 +112,6 @@ private:
     std::unordered_map<std::wstring, std::wstring> m_normalizedPathToTitle;
     std::uint64_t m_subtitleTempCounter = 0;
 
+    std::function<void()> m_onMediaLoaded;
     std::function<void()> m_onPlaybackEnded;
 };

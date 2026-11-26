@@ -66,6 +66,7 @@ namespace
     constexpr int kIdPlayPause = 309;
     constexpr int kIdStop = 310;
     constexpr int kIdNextFile = 311;
+    constexpr int kIdToggleResume = 312;
 
     constexpr int kIdToggleSub = 401;
     constexpr int kIdSubScaleMinus = 402;
@@ -965,8 +966,8 @@ void SettingsView::BuildActiveTabLayout(
         outLabels.push_back({ D2D1::RectF(36.0f, 366.0f, 288.0f, 396.0f), UiLanguage::Pick(L"현재 재생목록 기준 이전/다음 미디어 전환", L"Switch to previous/next item in playlist"), true });
 
         outCards.push_back({ D2D1::RectF(316.0f, 264.0f, 600.0f, 408.0f), UiLanguage::Pick(L"재생 제어", L"Playback"), L"Playback" });
-        outLabels.push_back({ D2D1::RectF(332.0f, 314.0f, 512.0f, 344.0f), UiLanguage::Pick(L"자막 화면 표시", L"Show Subtitles") });
-        outControls.push_back({ kIdToggleSub, D2D1::RectF(538.0f, 318.0f, 580.0f, 340.0f), L"", ControlKind::Toggle, m_currentConfig.subtitleVisible });
+        outLabels.push_back({ D2D1::RectF(332.0f, 314.0f, 512.0f, 344.0f), UiLanguage::Pick(L"자동 북마크 저장", L"Auto Bookmark") });
+        outControls.push_back({ kIdToggleResume, D2D1::RectF(538.0f, 318.0f, 580.0f, 340.0f), L"", ControlKind::Toggle, m_currentConfig.resumePlayback });
         outControls.push_back({ kIdPlayPause, D2D1::RectF(332.0f, 358.0f, 466.0f, 394.0f), UiLanguage::Pick(L"재생 / 일시정지", L"Play / Pause") });
         outControls.push_back({ kIdStop, D2D1::RectF(478.0f, 358.0f, 584.0f, 394.0f), UiLanguage::Pick(L"정지", L"Stop") });
     }
@@ -1366,6 +1367,9 @@ void SettingsView::ExecuteControl(int controlId)
         break;
     case kIdNextFile:
         DispatchParentCommand(IDM_NEXT_FILE);
+        break;
+    case kIdToggleResume:
+        m_currentConfig.resumePlayback = !m_currentConfig.resumePlayback;
         break;
 
     case kIdToggleSub:

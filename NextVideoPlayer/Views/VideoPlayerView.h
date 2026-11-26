@@ -56,6 +56,8 @@ public:
     void SetOnTopMostToggled(std::function<void()> handler) override;
     void SetOnSettingsRequested(std::function<void()> handler) override;
     void SetOnFullscreenToggleRequested(std::function<void()> handler) override;
+    void SetOnBookmarkAddRequested(std::function<void()> handler) override;
+    void SetOnBookmarkManageRequested(std::function<void()> handler) override;
 
 private:
     static LRESULT CALLBACK WindowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam);
@@ -128,4 +130,6 @@ private:
     std::function<void()> m_onTopMostToggled;
     std::function<void()> m_onSettingsRequested;
     std::function<void()> m_onFullscreenToggleRequested;
+    std::function<void()> m_onBookmarkAddRequested;
+    std::function<void()> m_onBookmarkManageRequested;
 };

@@ -9,6 +9,10 @@ PlaylistPresenter::PlaylistPresenter(IPlaylistView& view, PlaylistModel& model, 
     m_view.SetOnRemove([this](const std::vector<int>& indices) { RemoveSelection(indices); });
     m_view.SetOnClear([this]() { m_model.Clear(); Notify(); });
     m_view.SetOnVisibilityChanged([this]() { Notify(); });
+    m_view.SetOnFilesDropped([this](const std::vector<std::wstring>& files) {
+        if (m_onFilesDropped) m_onFilesDropped(files);
+        else AddFiles(files);
+    });
     m_video.SetOnPlaybackEnded([this]() { if (!PlayNext()) Notify(); });
 }
 
@@ -20,6 +24,7 @@ PlaylistPresenter::~PlaylistPresenter()
     m_view.SetOnRemove({});
     m_view.SetOnClear({});
     m_view.SetOnVisibilityChanged({});
+    m_view.SetOnFilesDropped({});
 }
 
 bool PlaylistPresenter::Initialize(HINSTANCE instance, HWND owner)

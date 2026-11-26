@@ -1,6 +1,18 @@
 #pragma once
 
 #include "framework.h"
+#include "Models/IVideoModel.h"
+#include "Models/MediaHistoryService.h"
+#include <vector>
+
+struct MainContextMenuData
+{
+    bool hasMedia = false;
+    std::vector<std::wstring> recentFiles;
+    std::vector<MediaTrackInfo> audioTracks;
+    std::vector<MediaTrackInfo> subtitleTracks;
+    std::vector<BookmarkItem> bookmarks;
+};
 
 class IMainView
 {
@@ -25,4 +37,8 @@ public:
     virtual void SetOnFilesDropped(std::function<void(HDROP)> handler) = 0;
     virtual void SetOnFullscreenChanged(std::function<void(bool)> handler) = 0;
     virtual void SetOnActivationChanged(std::function<void(bool)> handler) = 0;
+    virtual void SetContextMenuDataProvider(std::function<MainContextMenuData()> provider)
+    {
+        (void)provider;
+    }
 };

@@ -27,6 +27,7 @@ public:
     void SetOnRemove(std::function<void(const std::vector<int>&)> handler) override { m_onRemove = std::move(handler); }
     void SetOnClear(std::function<void()> handler) override { m_onClear = std::move(handler); }
     void SetOnVisibilityChanged(std::function<void()> handler) override { m_onVisibilityChanged = std::move(handler); }
+    void SetOnFilesDropped(std::function<void(const std::vector<std::wstring>&)> handler) override { m_onFilesDropped = std::move(handler); }
 
 private:
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
@@ -135,4 +136,5 @@ private:
     std::function<void(const std::vector<int>&)> m_onRemove;
     std::function<void()> m_onClear;
     std::function<void()> m_onVisibilityChanged;
+    std::function<void(const std::vector<std::wstring>&)> m_onFilesDropped;
 };

@@ -16,4 +16,8 @@ public:
     virtual void SetOnRemove(std::function<void(const std::vector<int>&)> handler) = 0;
     virtual void SetOnClear(std::function<void()> handler) = 0;
     virtual void SetOnVisibilityChanged(std::function<void()> handler) = 0;
+    virtual void SetOnFilesDropped(std::function<void(const std::vector<std::wstring>&)> handler)
+    {
+        (void)handler;
+    }
 };

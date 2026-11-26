@@ -2,6 +2,17 @@
 
 #include "framework.h"
 #include <cstdint>
+#include <string>
+#include <vector>
+
+struct MediaTrackInfo
+{
+    std::int64_t id = 0;
+    std::wstring title;
+    std::wstring lang;
+    bool selected = false;
+    bool external = false;
+};
 
 enum class PlaybackState
 {
@@ -53,9 +64,14 @@ public:
     virtual double GetSubtitleScale() const = 0;
     virtual void AdjustSubtitlePos(int deltaPos) = 0;
     virtual std::wstring GetActiveSubtitleName() const { return {}; }
+    virtual std::vector<MediaTrackInfo> GetAudioTracks() const { return {}; }
+    virtual std::vector<MediaTrackInfo> GetSubtitleTracks() const { return {}; }
+    virtual bool SelectAudioTrack(std::int64_t trackId) { (void)trackId; return false; }
+    virtual bool SelectSubtitleTrack(std::int64_t trackId) { (void)trackId; return false; }
 
     virtual bool TakeScreenshot(const std::wstring& filePath) = 0;
 
+    virtual void SetOnMediaLoaded(std::function<void()> handler) { (void)handler; }
     virtual void SetOnPlaybackEnded(std::function<void()> handler) = 0;
 
     virtual PlaybackState GetState() const = 0;
@@ -65,4 +81,5 @@ public:
     virtual bool IsLoading() const { return false; }
     virtual std::string GetMediaError() const { return {}; }
     virtual std::uint64_t GetMediaGeneration() const { return 0; }
+    virtual bool ConsumeNaturalEnd() { return false; }
 };

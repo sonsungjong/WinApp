@@ -219,6 +219,7 @@ if /I not "$(SkipPackagePostBuild)"=="true" powershell.exe -NoProfile -Execution
     <ClInclude Include="Models\ConfigService.h" />
     <ClInclude Include="Models\ControlBarModel.h" />
     <ClInclude Include="Models\IVideoModel.h" />
+    <ClInclude Include="Models\MediaHistoryService.h" />
     <ClInclude Include="Models\SubtitleNormalizer.h" />
     <ClInclude Include="Models\UiLanguage.h" />
     <ClInclude Include="Models\VideoModel.h" />
@@ -230,6 +231,7 @@ if /I not "$(SkipPackagePostBuild)"=="true" powershell.exe -NoProfile -Execution
     <ClInclude Include="targetver.h" />
     <ClInclude Include="Views\ControlBarView.h" />
     <ClInclude Include="Views\FontHelper.h" />
+    <ClInclude Include="Views\BookmarkDialog.h" />
     <ClInclude Include="Views\IControlBarView.h" />
     <ClInclude Include="Views\IMainView.h" />
     <ClInclude Include="Views\IVideoPlayerView.h" />
@@ -254,6 +256,7 @@ if /I not "$(SkipPackagePostBuild)"=="true" powershell.exe -NoProfile -Execution
     <ClCompile Include="Models\ConfigService.cpp" />
     <ClCompile Include="Models\AppInfo.cpp" />
     <ClCompile Include="Models\ControlBarModel.cpp" />
+    <ClCompile Include="Models\MediaHistoryService.cpp" />
     <ClCompile Include="Models\SubtitleNormalizer.cpp" />
     <ClCompile Include="Models\VideoModel.cpp" />
     <ClCompile Include="App.cpp" />
@@ -262,6 +265,7 @@ if /I not "$(SkipPackagePostBuild)"=="true" powershell.exe -NoProfile -Execution
     <ClCompile Include="Presenters\VideoPlayerPresenter.cpp" />
     <ClCompile Include="Presenters\SettingsPresenter.cpp" />
     <ClCompile Include="Views\ControlBarView.cpp" />
+    <ClCompile Include="Views\BookmarkDialog.cpp" />
     <ClCompile Include="Views\FontHelper.cpp" />
     <ClCompile Include="Views\MainView.cpp" />
     <ClCompile Include="Views\VideoPlayerView.cpp" />

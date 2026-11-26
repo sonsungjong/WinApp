@@ -186,6 +186,7 @@ void ControlBarView::SetOnSpeedReset(std::function<void()> handler) { m_onSpeedR
 void ControlBarView::SetOnSpeedSelected(std::function<void(double)> handler) { m_onSpeedSelected = std::move(handler); }
 void ControlBarView::SetOnRepeatToggled(std::function<void()> handler) { m_onRepeatToggled = std::move(handler); }
 void ControlBarView::SetOnSubtitleToggle(std::function<void()> handler) { m_onSubtitleToggle = std::move(handler); }
+void ControlBarView::SetOnBookmarksRequested(std::function<void()> handler) { m_onBookmarksRequested = std::move(handler); }
 void ControlBarView::SetOnPlaylistRequested(std::function<void()> handler) { m_onPlaylistRequested = std::move(handler); }
 void ControlBarView::SetOnSettingsRequested(std::function<void()> handler) { m_onSettingsRequested = std::move(handler); }
 
@@ -584,6 +585,11 @@ void ControlBarView::Draw(HDC hdc)
     DrawButton(m_btnPlaylist, L"\uE90B", m_iconTextFormat.Get(), m_state.playlistOpen);
     rightX -= 42.0f;
 
+    // Bookmarks: \uE8A4 (Bookmarks)
+    m_btnBookmarks = D2D1::RectF(rightX - 36.0f, rowTop, rightX, rowBottom);
+    DrawButton(m_btnBookmarks, L"\uE8A4", m_iconTextFormat.Get(), false);
+    rightX -= 42.0f;
+
     // Subtitle Toggle
     m_btnSub = D2D1::RectF(rightX - 48.0f, rowTop, rightX, rowBottom);
     DrawButton(m_btnSub, UiLanguage::Pick(m_state.language, L"자막", L"Sub"), m_uiTextFormat.Get(), m_state.subtitleVisible);
@@ -852,6 +858,7 @@ void ControlBarView::OnLButtonDown(float x, float y)
     else if (PtInRectF(m_btnSpeedPlus, x, y) && m_onSpeedStep) m_onSpeedStep(1);
     else if (PtInRectF(m_btnRepeat, x, y) && m_onRepeatToggled) m_onRepeatToggled();
     else if (PtInRectF(m_btnSub, x, y) && m_onSubtitleToggle) m_onSubtitleToggle();
+    else if (PtInRectF(m_btnBookmarks, x, y) && m_onBookmarksRequested) m_onBookmarksRequested();
     else if (PtInRectF(m_btnPlaylist, x, y) && m_onPlaylistRequested) m_onPlaylistRequested();
     else if (PtInRectF(m_btnSettings, x, y) && m_onSettingsRequested) m_onSettingsRequested();
 }

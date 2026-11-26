@@ -5,8 +5,9 @@
 
 struct AppConfig
 {
-    AppLanguage language = AppLanguage::Korean;
+    AppLanguage language = UiLanguage::DetectSystemLanguage();
     bool repeatEnabled = false;
+    bool resumePlayback = true;
     int seekStepSeconds = 5;
     int volume = 100;
     bool muted = false;

@@ -4,6 +4,7 @@
 #include "Models/UiLanguage.h"
 #include <dwmapi.h>
 #include <imm.h>
+#include <shellapi.h>
 #include <shobjidl.h>
 #include <algorithm>
 #include <cwctype>
@@ -78,7 +79,7 @@ bool PlaylistView::Initialize(HINSTANCE instance, HWND owner)
     }
 
     m_hwnd = CreateWindowExW(
-        0,
+        WS_EX_ACCEPTFILES,
         kClassName,
         UiLanguage::Pick(L"재생목록 (Playlist)", L"Playlist"),
         WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
@@ -1562,6 +1563,32 @@ LRESULT PlaylistView::HandleMessage(HWND hwnd, UINT message, WPARAM wParam, LPAR
             return 0;
         }
         break;
+
+    case WM_DROPFILES:
+    {
+        HDROP hDrop = reinterpret_cast<HDROP>(wParam);
+        const UINT count = DragQueryFileW(hDrop, 0xFFFFFFFF, nullptr, 0);
+        std::vector<std::wstring> files;
+        files.reserve(count);
+        for (UINT i = 0; i < count; ++i)
+        {
+            const UINT len = DragQueryFileW(hDrop, i, nullptr, 0);
+            if (len > 0)
+            {
+                std::wstring path(len, L'\0');
+                if (DragQueryFileW(hDrop, i, path.data(), len + 1) > 0)
+                {
+                    files.push_back(std::move(path));
+                }
+            }
+        }
+        DragFinish(hDrop);
+        if (!files.empty() && m_onFilesDropped)
+        {
+            m_onFilesDropped(files);
+        }
+        return 0;
+    }
 
     case WM_CLOSE:
         SetVisible(false);

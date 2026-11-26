@@ -4,6 +4,7 @@
 #include "Models/ConfigService.h"
 #include "Models/AppInfo.h"
 #include "Models/ControlBarModel.h"
+#include "Models/MediaHistoryService.h"
 #include "Models/PlaylistModel.h"
 #include "Models/VideoModel.h"
 #include "Presenters/ControlBarPresenter.h"
@@ -82,6 +83,9 @@ try
     ConfigService configService = configPath.empty() ? ConfigService() : ConfigService(configPath);
     AppConfig config = configService.Load();
     UiLanguage::Set(config.language);
+    MediaHistoryService historyService(
+        (std::filesystem::path(configService.GetConfigPath()).parent_path() / L"history.json").wstring());
+    historyService.Load();
     VideoModel videoModel;
     ControlBarModel controlBarModel;
     PlaylistModel playlistModel;
@@ -101,7 +105,7 @@ try
     PlaylistPresenter playlistPresenter(playlistView, playlistModel, videoModel);
     VideoPlayerPresenter videoPlayerPresenter(
         videoPlayerView, mainView, videoModel, config, configService,
-        controlBarPresenter, settingsPresenter, playlistPresenter);
+        controlBarPresenter, settingsPresenter, playlistPresenter, historyService);
     MainPresenter mainPresenter(mainView, videoPlayerPresenter);
     if (!mainPresenter.Initialize()) return 1;
     if (!commandLineFiles.empty())

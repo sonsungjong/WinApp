@@ -4,6 +4,9 @@
 #include "Resource.h"
 #include <dwmapi.h>
 #include <imm.h>
+#include <cmath>
+#include <cwchar>
+#include <filesystem>
 
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "imm32.lib")
@@ -18,6 +21,70 @@ namespace
     constexpr DWORD kWindowedStyle =
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_VISIBLE;
     constexpr DWORD kFullscreenStyle = WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN;
+
+    std::wstring TruncateMenuText(const std::wstring& text, std::size_t maxChars = 48)
+    {
+        if (text.size() <= maxChars)
+        {
+            return text;
+        }
+        return text.substr(0, maxChars - 3) + L"...";
+    }
+
+    std::wstring EscapeMenuMnemonics(const std::wstring& text)
+    {
+        std::wstring escaped;
+        escaped.reserve(text.size());
+        for (wchar_t ch : text)
+        {
+            if (ch == L'&')
+            {
+                escaped += L"&&";
+            }
+            else
+            {
+                escaped.push_back(ch);
+            }
+        }
+        return escaped;
+    }
+
+    std::wstring FormatMenuTime(double seconds)
+    {
+        if (seconds < 0.0 || !std::isfinite(seconds)) seconds = 0.0;
+        const int total = static_cast<int>(seconds);
+        const int h = total / 3600;
+        const int m = (total % 3600) / 60;
+        const int s = total % 60;
+        WCHAR buf[32]{};
+        if (h > 0) swprintf_s(buf, L"%02d:%02d:%02d", h, m, s);
+        else swprintf_s(buf, L"%02d:%02d", m, s);
+        return buf;
+    }
+
+    std::wstring FormatTrackLabel(const MediaTrackInfo& track)
+    {
+        std::wstring label = track.external
+            ? UiLanguage::Pick(L"[외부] ", L"[Ext] ")
+            : UiLanguage::Pick(L"[내장] ", L"[Int] ");
+        if (!track.title.empty())
+        {
+            label += track.title;
+            if (!track.lang.empty())
+            {
+                label += L" (" + track.lang + L")";
+            }
+        }
+        else if (!track.lang.empty())
+        {
+            label += UiLanguage::Pick(L"트랙 ", L"Track ") + std::to_wstring(track.id) + L" (" + track.lang + L")";
+        }
+        else
+        {
+            label += UiLanguage::Pick(L"트랙 #", L"Track #") + std::to_wstring(track.id);
+        }
+        return EscapeMenuMnemonics(TruncateMenuText(label));
+    }
 }
 
 MainView::MainView() = default;
@@ -247,6 +314,7 @@ void MainView::SetOnMouseWheel(std::function<void(int)> handler) { m_onMouseWhee
 void MainView::SetOnFilesDropped(std::function<void(HDROP)> handler) { m_onFilesDropped = std::move(handler); }
 void MainView::SetOnFullscreenChanged(std::function<void(bool)> handler) { m_onFullscreenChanged = std::move(handler); }
 void MainView::SetOnActivationChanged(std::function<void(bool)> handler) { m_onActivationChanged = std::move(handler); }
+void MainView::SetContextMenuDataProvider(std::function<MainContextMenuData()> provider) { m_contextMenuDataProvider = std::move(provider); }
 
 ATOM MainView::RegisterWindowClass(HINSTANCE hInstance) const
 {
@@ -337,16 +405,126 @@ LRESULT MainView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
 
     case WM_CONTEXTMENU:
     {
+        const MainContextMenuData menuData = m_contextMenuDataProvider
+            ? m_contextMenuDataProvider()
+            : MainContextMenuData{};
+
         HMENU hPopup = CreatePopupMenu();
         if (hPopup)
         {
             HMENU hFile = CreatePopupMenu();
+            HMENU hRecent = CreatePopupMenu();
             HMENU hPlay = CreatePopupMenu();
+            HMENU hAudio = CreatePopupMenu();
+            HMENU hBookmark = CreatePopupMenu();
             HMENU hSub = CreatePopupMenu();
+            HMENU hSubTrack = CreatePopupMenu();
             HMENU hView = CreatePopupMenu();
-            if (hFile && hPlay && hSub && hView)
+
+            if (hFile && hRecent && hPlay && hAudio && hBookmark && hSub && hSubTrack && hView)
             {
+                // Recent Files submenu
+                if (menuData.recentFiles.empty())
+                {
+                    AppendMenuW(hRecent, MF_STRING | MF_GRAYED, 0,
+                        UiLanguage::Pick(L"(최근 기록 없음)", L"(No recent files)"));
+                }
+                else
+                {
+                    const std::size_t count = (std::min<std::size_t>)(menuData.recentFiles.size(), 15);
+                    for (std::size_t i = 0; i < count; ++i)
+                    {
+                        const std::wstring name = EscapeMenuMnemonics(
+                            TruncateMenuText(std::filesystem::path(menuData.recentFiles[i]).filename().wstring()));
+                        AppendMenuW(hRecent, MF_STRING, IDM_RECENT_BASE + static_cast<UINT>(i), name.c_str());
+                    }
+                    AppendMenuW(hRecent, MF_SEPARATOR, 0, nullptr);
+                    AppendMenuW(hRecent, MF_STRING, IDM_RECENT_CLEAR,
+                        UiLanguage::Pick(L"최근 기록 지우기", L"Clear Recent Files"));
+                }
+
+                // Audio Tracks submenu
+                if (!menuData.hasMedia || menuData.audioTracks.empty())
+                {
+                    AppendMenuW(hAudio, MF_STRING | MF_GRAYED, 0,
+                        UiLanguage::Pick(L"(사용 가능한 트랙 없음)", L"(No audio tracks)"));
+                }
+                else
+                {
+                    bool anyAudioSelected = false;
+                    for (const auto& tr : menuData.audioTracks)
+                    {
+                        if (tr.selected) { anyAudioSelected = true; break; }
+                    }
+                    AppendMenuW(hAudio, MF_STRING | (!anyAudioSelected ? MF_CHECKED : MF_UNCHECKED),
+                        IDM_AUDIO_TRACK_NONE, UiLanguage::Pick(L"오디오 끄기", L"Disable Audio"));
+                    AppendMenuW(hAudio, MF_SEPARATOR, 0, nullptr);
+                    const std::size_t count = (std::min<std::size_t>)(menuData.audioTracks.size(), 32);
+                    for (std::size_t i = 0; i < count; ++i)
+                    {
+                        const auto& tr = menuData.audioTracks[i];
+                        AppendMenuW(hAudio, MF_STRING | (tr.selected ? MF_CHECKED : MF_UNCHECKED),
+                            IDM_AUDIO_TRACK_BASE + static_cast<UINT>(i),
+                            FormatTrackLabel(tr).c_str());
+                    }
+                }
+
+                // Subtitle Tracks submenu
+                if (!menuData.hasMedia || menuData.subtitleTracks.empty())
+                {
+                    AppendMenuW(hSubTrack, MF_STRING | MF_GRAYED, 0,
+                        UiLanguage::Pick(L"(사용 가능한 트랙 없음)", L"(No subtitle tracks)"));
+                }
+                else
+                {
+                    bool anySubSelected = false;
+                    for (const auto& tr : menuData.subtitleTracks)
+                    {
+                        if (tr.selected) { anySubSelected = true; break; }
+                    }
+                    AppendMenuW(hSubTrack, MF_STRING | (!anySubSelected ? MF_CHECKED : MF_UNCHECKED),
+                        IDM_SUB_TRACK_NONE, UiLanguage::Pick(L"트랙 선택 해제", L"None (Off)"));
+                    AppendMenuW(hSubTrack, MF_SEPARATOR, 0, nullptr);
+                    const std::size_t count = (std::min<std::size_t>)(menuData.subtitleTracks.size(), 48);
+                    for (std::size_t i = 0; i < count; ++i)
+                    {
+                        const auto& tr = menuData.subtitleTracks[i];
+                        AppendMenuW(hSubTrack, MF_STRING | (tr.selected ? MF_CHECKED : MF_UNCHECKED),
+                            IDM_SUB_TRACK_BASE + static_cast<UINT>(i),
+                            FormatTrackLabel(tr).c_str());
+                    }
+                }
+
+                // Bookmarks & Notes submenu
+                AppendMenuW(hBookmark, MF_STRING | (menuData.hasMedia ? MF_ENABLED : MF_GRAYED),
+                    IDM_BOOKMARK_ADD, UiLanguage::Pick(L"현재 위치에 북마크 추가...\tCtrl+B", L"Add Bookmark Here...\tCtrl+B"));
+                AppendMenuW(hBookmark, MF_STRING | (menuData.hasMedia ? MF_ENABLED : MF_GRAYED),
+                    IDM_BOOKMARK_MANAGE, UiLanguage::Pick(L"북마크 및 메모 관리...\tF4", L"Bookmarks & Notes...\tF4"));
+                if (menuData.hasMedia && !menuData.bookmarks.empty())
+                {
+                    AppendMenuW(hBookmark, MF_SEPARATOR, 0, nullptr);
+                    const std::size_t count = (std::min<std::size_t>)(menuData.bookmarks.size(), 25);
+                    for (std::size_t i = 0; i < count; ++i)
+                    {
+                        const auto& bm = menuData.bookmarks[i];
+                        std::wstring bmLabel = L"[" + FormatMenuTime(bm.positionSeconds) + L"] ";
+                        if (bm.isAuto)
+                        {
+                            bmLabel += UiLanguage::Pick(L"[자동] 마지막 위치", L"[Auto] Last Position");
+                        }
+                        else
+                        {
+                            bmLabel += bm.note.empty()
+                                ? std::wstring(UiLanguage::Pick(L"(메모 없음)", L"(No note)"))
+                                : bm.note;
+                        }
+                        bmLabel = EscapeMenuMnemonics(TruncateMenuText(bmLabel));
+                        AppendMenuW(hBookmark, MF_STRING, IDM_BOOKMARK_JUMP_BASE + static_cast<UINT>(i), bmLabel.c_str());
+                    }
+                }
+
                 AppendMenuW(hFile, MF_STRING, IDM_FILE_OPEN, UiLanguage::Pick(L"동영상 열기(&O)...\tCtrl+O", L"&Open Video...\tCtrl+O"));
+                AppendMenuW(hFile, MF_POPUP, reinterpret_cast<UINT_PTR>(hRecent), UiLanguage::Pick(L"최근 연 파일(&R)", L"&Recent Files"));
                 AppendMenuW(hFile, MF_STRING, IDM_SUBTITLE_OPEN, UiLanguage::Pick(L"자막 열기(&S)...\tCtrl+Shift+O", L"Open &Subtitle...\tCtrl+Shift+O"));
                 AppendMenuW(hFile, MF_STRING, IDM_SCREENSHOT, UiLanguage::Pick(L"화면 캡처(&C)", L"&Capture Screenshot"));
                 AppendMenuW(hFile, MF_SEPARATOR, 0, nullptr);
@@ -357,6 +535,9 @@ LRESULT MainView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
                 AppendMenuW(hPlay, MF_STRING, IDM_PREV_FILE, UiLanguage::Pick(L"이전 파일(&V)", L"Pre&vious File"));
                 AppendMenuW(hPlay, MF_STRING, IDM_NEXT_FILE, UiLanguage::Pick(L"다음 파일(&N)", L"&Next File"));
                 AppendMenuW(hPlay, MF_SEPARATOR, 0, nullptr);
+                AppendMenuW(hPlay, MF_POPUP, reinterpret_cast<UINT_PTR>(hAudio), UiLanguage::Pick(L"오디오 트랙(&A)", L"&Audio Track"));
+                AppendMenuW(hPlay, MF_POPUP, reinterpret_cast<UINT_PTR>(hBookmark), UiLanguage::Pick(L"북마크 및 메모(&M)", L"&Bookmarks & Notes"));
+                AppendMenuW(hPlay, MF_SEPARATOR, 0, nullptr);
                 AppendMenuW(hPlay, MF_STRING | (m_menuRepeat ? MF_CHECKED : MF_UNCHECKED),
                     IDM_REPEAT_TOGGLE, UiLanguage::Pick(L"반복 재생(&R)", L"&Repeat"));
                 AppendMenuW(hPlay, MF_STRING, IDM_AB_SET_A, UiLanguage::Pick(L"구간 반복 시작점(&A)\t[", L"Set A-B &Start\t["));
@@ -364,6 +545,7 @@ LRESULT MainView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
                 AppendMenuW(hPlay, MF_STRING, IDM_AB_CLEAR, UiLanguage::Pick(L"구간 반복 해제(&C)\t\\", L"&Clear A-B Loop\t\\"));
 
                 AppendMenuW(hSub, MF_STRING, IDM_SUBTITLE_OPEN, UiLanguage::Pick(L"자막 열기(&O)...\tCtrl+Shift+O", L"&Open Subtitle...\tCtrl+Shift+O"));
+                AppendMenuW(hSub, MF_POPUP, reinterpret_cast<UINT_PTR>(hSubTrack), UiLanguage::Pick(L"자막 트랙(&T)", L"Subtitle &Track"));
                 AppendMenuW(hSub, MF_SEPARATOR, 0, nullptr);
                 AppendMenuW(hSub, MF_STRING | (m_menuSubVisible ? MF_CHECKED : MF_UNCHECKED),
                     IDM_SUB_TOGGLE, UiLanguage::Pick(L"자막 표시(&V)\tS", L"Show &Subtitles\tS"));
@@ -381,6 +563,8 @@ LRESULT MainView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
                 AppendMenuW(hView, MF_STRING | (m_menuTopMost ? MF_CHECKED : MF_UNCHECKED),
                     IDM_VIEW_TOPMOST, UiLanguage::Pick(L"항상 위(&T)", L"Always on &Top"));
                 AppendMenuW(hView, MF_STRING, IDM_VIEW_PLAYLIST, UiLanguage::Pick(L"재생목록(&L)...\tF3", L"Play&list...\tF3"));
+                AppendMenuW(hView, MF_STRING | (menuData.hasMedia ? MF_ENABLED : MF_GRAYED),
+                    IDM_BOOKMARK_MANAGE, UiLanguage::Pick(L"북마크 및 메모(&B)...\tF4", L"&Bookmarks & Notes...\tF4"));
                 AppendMenuW(hView, MF_SEPARATOR, 0, nullptr);
                 AppendMenuW(hView, MF_STRING, IDM_VIEW_SETTINGS, UiLanguage::Pick(L"환경설정(&S)...", L"&Settings..."));
 
@@ -404,6 +588,10 @@ LRESULT MainView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
             }
             else
             {
+                if (hRecent) DestroyMenu(hRecent);
+                if (hAudio) DestroyMenu(hAudio);
+                if (hBookmark) DestroyMenu(hBookmark);
+                if (hSubTrack) DestroyMenu(hSubTrack);
                 if (hFile) DestroyMenu(hFile);
                 if (hPlay) DestroyMenu(hPlay);
                 if (hSub) DestroyMenu(hSub);

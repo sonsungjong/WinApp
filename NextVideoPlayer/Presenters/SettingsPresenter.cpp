@@ -49,6 +49,7 @@ bool SettingsPresenter::SaveWorkingSettings(bool apiOnly)
     {
         MERGE_SETTING(language);
         MERGE_SETTING(repeatEnabled);
+        MERGE_SETTING(resumePlayback);
         MERGE_SETTING(seekStepSeconds);
         MERGE_SETTING(volume);
         MERGE_SETTING(muted);

@@ -102,6 +102,9 @@
     <ClInclude Include="Models\IVideoModel.h">
       <Filter>Models</Filter>
     </ClInclude>
+    <ClInclude Include="Models\MediaHistoryService.h">
+      <Filter>Models</Filter>
+    </ClInclude>
     <ClInclude Include="Models\SubtitleNormalizer.h">
       <Filter>Models</Filter>
     </ClInclude>
@@ -112,6 +115,9 @@
       <Filter>Models</Filter>
     </ClInclude>
     <ClInclude Include="Views\ControlBarView.h">
+      <Filter>Views</Filter>
+    </ClInclude>
+    <ClInclude Include="Views\BookmarkDialog.h">
       <Filter>Views</Filter>
     </ClInclude>
     <ClInclude Include="Views\FontHelper.h">
@@ -189,6 +195,9 @@
     <ClCompile Include="Models\ControlBarModel.cpp">
       <Filter>Models</Filter>
     </ClCompile>
+    <ClCompile Include="Models\MediaHistoryService.cpp">
+      <Filter>Models</Filter>
+    </ClCompile>
     <ClCompile Include="Models\SubtitleNormalizer.cpp">
       <Filter>Models</Filter>
     </ClCompile>
@@ -196,6 +205,9 @@
       <Filter>Models</Filter>
     </ClCompile>
     <ClCompile Include="Views\ControlBarView.cpp">
+      <Filter>Views</Filter>
+    </ClCompile>
+    <ClCompile Include="Views\BookmarkDialog.cpp">
       <Filter>Views</Filter>
     </ClCompile>
     <ClCompile Include="Views\FontHelper.cpp">

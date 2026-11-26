@@ -18,6 +18,7 @@ ControlBarPresenter::~ControlBarPresenter()
     m_view.SetOnSpeedSelected({});
     m_view.SetOnRepeatToggled({});
     m_view.SetOnSubtitleToggle({});
+    m_view.SetOnBookmarksRequested({});
     m_view.SetOnPlaylistRequested({});
     m_view.SetOnSettingsRequested({});
 }
@@ -36,6 +37,7 @@ void ControlBarPresenter::Initialize()
     m_view.SetOnSpeedSelected([this](double speed) { SetSpeed(speed); });
     m_view.SetOnRepeatToggled([this]() { ToggleRepeat(); });
     m_view.SetOnSubtitleToggle([this]() { ToggleSubtitle(); });
+    m_view.SetOnBookmarksRequested([this]() { if (m_onBookmarks) m_onBookmarks(); });
     m_view.SetOnPlaylistRequested([this]() { if (m_onPlaylist) m_onPlaylist(); });
     m_view.SetOnSettingsRequested([this]() { if (m_onSettings) m_onSettings(); });
 }

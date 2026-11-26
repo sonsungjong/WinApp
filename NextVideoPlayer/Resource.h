@@ -39,6 +39,17 @@
 #define IDM_VIEW_PLAYLIST           232
 #define IDM_VIEW_SETTINGS           233
 
+#define IDM_BOOKMARK_ADD            240
+#define IDM_BOOKMARK_MANAGE         241
+#define IDM_RECENT_CLEAR            242
+#define IDM_AUDIO_TRACK_NONE        243
+#define IDM_SUB_TRACK_NONE          244
+
+#define IDM_RECENT_BASE             1000
+#define IDM_AUDIO_TRACK_BASE        1100
+#define IDM_SUB_TRACK_BASE          1200
+#define IDM_BOOKMARK_JUMP_BASE      1300
+
 #ifndef IDC_STATIC
 #define IDC_STATIC                  -1
 #endif

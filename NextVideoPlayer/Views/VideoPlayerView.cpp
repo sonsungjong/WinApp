@@ -476,6 +476,8 @@ void VideoPlayerView::SetOnSubtitlePosStep(std::function<void(int)> handler) { m
 void VideoPlayerView::SetOnTopMostToggled(std::function<void()> handler) { m_onTopMostToggled = std::move(handler); }
 void VideoPlayerView::SetOnSettingsRequested(std::function<void()> handler) { m_onSettingsRequested = std::move(handler); }
 void VideoPlayerView::SetOnFullscreenToggleRequested(std::function<void()> handler) { m_onFullscreenToggleRequested = std::move(handler); }
+void VideoPlayerView::SetOnBookmarkAddRequested(std::function<void()> handler) { m_onBookmarkAddRequested = std::move(handler); }
+void VideoPlayerView::SetOnBookmarkManageRequested(std::function<void()> handler) { m_onBookmarkManageRequested = std::move(handler); }
 
 void VideoPlayerView::RegisterWindowClass(HINSTANCE hInstance) const
 {
@@ -775,6 +777,8 @@ void VideoPlayerView::HandleCommand(int commandId)
     case IDM_VIEW_TOPMOST: if (m_onTopMostToggled) m_onTopMostToggled(); break;
     case IDM_VIEW_PLAYLIST: if (m_onPlaylistRequested) m_onPlaylistRequested(); break;
     case IDM_VIEW_SETTINGS: if (m_onSettingsRequested) m_onSettingsRequested(); break;
+    case IDM_BOOKMARK_ADD: if (m_onBookmarkAddRequested) m_onBookmarkAddRequested(); break;
+    case IDM_BOOKMARK_MANAGE: if (m_onBookmarkManageRequested) m_onBookmarkManageRequested(); break;
     default: break;
     }
 }
@@ -795,6 +799,11 @@ void VideoPlayerView::HandleKeyDown(WPARAM key)
         }
         return;
     }
+    if (ctrlHeld && key == 'B')
+    {
+        if (m_onBookmarkAddRequested) m_onBookmarkAddRequested();
+        return;
+    }
 
     switch (key)
     {
@@ -807,6 +816,7 @@ void VideoPlayerView::HandleKeyDown(WPARAM key)
     case VK_OEM_6: if (m_onABLoopAction) m_onABLoopAction(2); break;
     case VK_OEM_5: if (m_onABLoopAction) m_onABLoopAction(0); break;
     case VK_F3: if (m_onPlaylistRequested) m_onPlaylistRequested(); break;
+    case VK_F4: if (m_onBookmarkManageRequested) m_onBookmarkManageRequested(); break;
     case VK_F11: if (m_onFullscreenToggleRequested) m_onFullscreenToggleRequested(); break;
     case 'S': if (!ctrlHeld && m_onSubtitleToggle) m_onSubtitleToggle(); break;
     default: break;
@@ -828,10 +838,14 @@ void VideoPlayerView::HandleDropFiles(HDROP hDrop)
     files.reserve(count);
     for (UINT i = 0; i < count; ++i)
     {
-        WCHAR filePath[MAX_PATH]{};
-        if (DragQueryFileW(hDrop, i, filePath, MAX_PATH) > 0)
+        const UINT len = DragQueryFileW(hDrop, i, nullptr, 0);
+        if (len > 0)
         {
-            files.emplace_back(filePath);
+            std::wstring filePath(len, L'\0');
+            if (DragQueryFileW(hDrop, i, filePath.data(), len + 1) > 0)
+            {
+                files.push_back(std::move(filePath));
+            }
         }
     }
     DragFinish(hDrop);

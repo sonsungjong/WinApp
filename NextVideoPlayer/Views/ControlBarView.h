@@ -33,6 +33,7 @@ public:
     void SetOnSpeedSelected(std::function<void(double)> handler) override;
     void SetOnRepeatToggled(std::function<void()> handler) override;
     void SetOnSubtitleToggle(std::function<void()> handler) override;
+    void SetOnBookmarksRequested(std::function<void()> handler) override;
     void SetOnPlaylistRequested(std::function<void()> handler) override;
     void SetOnSettingsRequested(std::function<void()> handler) override;
 
@@ -101,6 +102,7 @@ private:
     D2D1_RECT_F m_btnSpeedPlus{};
     D2D1_RECT_F m_btnRepeat{};
     D2D1_RECT_F m_btnSub{};
+    D2D1_RECT_F m_btnBookmarks{};
     D2D1_RECT_F m_btnPlaylist{};
     D2D1_RECT_F m_btnSettings{};
 
@@ -138,6 +140,7 @@ private:
     std::function<void(double)> m_onSpeedSelected;
     std::function<void()> m_onRepeatToggled;
     std::function<void()> m_onSubtitleToggle;
+    std::function<void()> m_onBookmarksRequested;
     std::function<void()> m_onPlaylistRequested;
     std::function<void()> m_onSettingsRequested;
 };

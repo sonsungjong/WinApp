@@ -26,6 +26,7 @@ public:
     bool IsVisible() const { return m_view.IsVisible(); }
     void Refresh();
     void SetOnChanged(std::function<void()> handler) { m_onChanged = std::move(handler); }
+    void SetOnFilesDropped(std::function<void(const std::vector<std::wstring>&)> handler) { m_onFilesDropped = std::move(handler); }
 
 private:
     void Notify();
@@ -35,4 +36,5 @@ private:
     std::uint64_t m_renderedRevision = std::numeric_limits<std::uint64_t>::max();
     AppLanguage m_renderedLanguage = AppLanguage::Korean;
     std::function<void()> m_onChanged;
+    std::function<void(const std::vector<std::wstring>&)> m_onFilesDropped;
 };

@@ -170,6 +170,7 @@ bool VideoModel::LoadFileInternal(const std::wstring& filePath)
     m_state = PlaybackState::Playing;
     m_mediaReady = false;
     m_loading = true;
+    m_naturalEndPending = false;
     m_mediaError.clear();
     return true;
 }
@@ -250,6 +251,10 @@ void VideoModel::ProcessEvents()
             {
                 TryAutoNormalizeOrLoadSmi();
             }
+            if (m_onMediaLoaded)
+            {
+                m_onMediaLoaded();
+            }
         }
         else if (event->event_id == MPV_EVENT_END_FILE)
         {
@@ -265,6 +270,7 @@ void VideoModel::ProcessEvents()
             if (endFile->reason == MPV_END_FILE_REASON_EOF)
             {
                 m_state = PlaybackState::Stopped;
+                m_naturalEndPending = true;
                 if (m_onPlaybackEnded) m_onPlaybackEnded();
             }
             else if (endFile->reason == MPV_END_FILE_REASON_ERROR)
@@ -631,6 +637,105 @@ std::wstring VideoModel::GetActiveSubtitleName() const
     return {};
 }
 
+std::vector<MediaTrackInfo> VideoModel::QueryTracks(const char* trackType) const
+{
+    std::vector<MediaTrackInfo> tracks;
+    if (!m_mpv || !HasMedia() || !trackType)
+    {
+        return tracks;
+    }
+
+    mpv_node node{};
+    if (mpv_get_property(m_mpv, "track-list", MPV_FORMAT_NODE, &node) < 0)
+    {
+        return tracks;
+    }
+
+    MpvNodeGuard guard{ node };
+    if (node.format != MPV_FORMAT_NODE_ARRAY || !node.u.list)
+    {
+        return tracks;
+    }
+
+    for (int i = 0; i < node.u.list->num; ++i)
+    {
+        const mpv_node& track = node.u.list->values[i];
+        if (std::strcmp(GetMapString(track, "type"), trackType) != 0)
+        {
+            continue;
+        }
+
+        MediaTrackInfo info;
+        info.id = GetMapInt64(track, "id", -1);
+        if (info.id <= 0)
+        {
+            continue;
+        }
+        info.selected = GetMapFlag(track, "selected");
+        info.external = GetMapFlag(track, "external");
+        info.lang = FromUtf8(GetMapString(track, "lang"));
+        info.title = FromUtf8(GetMapString(track, "title"));
+
+        if (info.external)
+        {
+            const std::wstring extPath = FromUtf8(GetMapString(track, "external-filename"));
+            if (!extPath.empty())
+            {
+                const auto found = m_normalizedPathToTitle.find(ToLowerPath(extPath));
+                if (found != m_normalizedPathToTitle.end() && !found->second.empty())
+                {
+                    info.title = found->second;
+                }
+                else if (info.title.empty())
+                {
+                    info.title = std::filesystem::path(extPath).filename().wstring();
+                }
+            }
+        }
+
+        tracks.push_back(std::move(info));
+    }
+
+    return tracks;
+}
+
+std::vector<MediaTrackInfo> VideoModel::GetAudioTracks() const
+{
+    return QueryTracks("audio");
+}
+
+std::vector<MediaTrackInfo> VideoModel::GetSubtitleTracks() const
+{
+    return QueryTracks("sub");
+}
+
+bool VideoModel::SelectAudioTrack(std::int64_t trackId)
+{
+    if (!m_mpv || !HasMedia())
+    {
+        return false;
+    }
+    if (trackId <= 0)
+    {
+        return mpv_set_property_string(m_mpv, "aid", "no") >= 0;
+    }
+    return mpv_set_property(m_mpv, "aid", MPV_FORMAT_INT64, &trackId) >= 0;
+}
+
+bool VideoModel::SelectSubtitleTrack(std::int64_t trackId)
+{
+    if (!m_mpv || !HasMedia())
+    {
+        return false;
+    }
+    if (trackId <= 0)
+    {
+        return mpv_set_property_string(m_mpv, "sid", "no") >= 0;
+    }
+    SetSubtitleVisible(true);
+    return mpv_set_property(m_mpv, "sid", MPV_FORMAT_INT64, &trackId) >= 0;
+}
+
 void VideoModel::SetSubtitleVisible(bool visible)
 {
     m_subtitleVisible = visible;
@@ -696,9 +801,21 @@ bool VideoModel::TakeScreenshot(const std::wstring& filePath)
     return mpv_command(m_mpv, cmd) >= 0;
 }
 
+void VideoModel::SetOnMediaLoaded(std::function<void()> handler)
+{
+    m_onMediaLoaded = std::move(handler);
+}
+
 void VideoModel::SetOnPlaybackEnded(std::function<void()> handler)
 {
     m_onPlaybackEnded = std::move(handler);
+}
+
+bool VideoModel::ConsumeNaturalEnd()
+{
+    const bool ended = m_naturalEndPending;
+    m_naturalEndPending = false;
+    return ended;
 }
 
 PlaybackState VideoModel::GetState() const

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "framework.h"
 #include <algorithm>
 #include <atomic>
 #include <cwctype>
@@ -58,6 +59,13 @@ namespace UiLanguage
             return AppLanguage::English;
         }
         return AppLanguage::Korean;
+    }
+
+    inline AppLanguage DetectSystemLanguage() noexcept
+    {
+        return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_KOREAN
+            ? AppLanguage::Korean
+            : AppLanguage::English;
     }
 }
 

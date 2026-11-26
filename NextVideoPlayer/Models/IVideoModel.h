@@ -72,6 +72,7 @@ public:
     virtual bool TakeScreenshot(const std::wstring& filePath) = 0;
 
     virtual void SetOnMediaLoaded(std::function<void()> handler) { (void)handler; }
+    virtual void SetOnMediaClosing(std::function<void(bool reachedEnd)> handler) { (void)handler; }
     virtual void SetOnPlaybackEnded(std::function<void()> handler) = 0;
 
     virtual PlaybackState GetState() const = 0;
@@ -81,5 +82,4 @@ public:
     virtual bool IsLoading() const { return false; }
     virtual std::string GetMediaError() const { return {}; }
     virtual std::uint64_t GetMediaGeneration() const { return 0; }
-    virtual bool ConsumeNaturalEnd() { return false; }
 };

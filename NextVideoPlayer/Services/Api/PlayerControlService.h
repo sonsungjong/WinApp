@@ -14,7 +14,6 @@ class PlayerControlService
                          std::function<void(bool)> changed);
     Api::Result Execute(const Api::Command &);
     Api::State Capture(bool includeFiles = false) const;
-    void Tick();
 
   private:
     IVideoModel &m_video;
@@ -23,8 +22,5 @@ class PlayerControlService
     IMainView &m_window;
     AppConfig &m_config;
     std::function<void(bool)> m_changed;
-    std::optional<double> m_pendingPosition;
-    std::string m_pendingFile;
-    std::uint64_t m_pendingGeneration = 0;
     std::string m_instanceId;
 };

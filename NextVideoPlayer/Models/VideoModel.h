@@ -2,6 +2,7 @@
 
 #include "Models/IVideoModel.h"
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -62,6 +63,7 @@ public:
     bool TakeScreenshot(const std::wstring& filePath) override;
 
     void SetOnMediaLoaded(std::function<void()> handler) override;
+    void SetOnMediaClosing(std::function<void(bool)> handler) override;
     void SetOnPlaybackEnded(std::function<void()> handler) override;
 
     PlaybackState GetState() const override;
@@ -71,7 +73,6 @@ public:
     bool IsLoading() const override { return m_loading; }
     std::string GetMediaError() const override { return m_mediaError; }
     std::uint64_t GetMediaGeneration() const override { return m_mediaGeneration; }
-    bool ConsumeNaturalEnd() override;
 
 private:
     bool LoadFileInternal(const std::wstring& filePath);
@@ -88,7 +89,7 @@ private:
     std::int64_t m_eventEntryId = -1;
     bool m_mediaReady = false;
     bool m_loading = false;
-    bool m_naturalEndPending = false;
+    std::optional<double> m_pendingSeek;
     std::string m_mediaError;
     std::uint64_t m_mediaGeneration=0;
     std::wstring m_filePath;
@@ -113,5 +114,6 @@ private:
     std::uint64_t m_subtitleTempCounter = 0;
 
     std::function<void()> m_onMediaLoaded;
+    std::function<void(bool)> m_onMediaClosing;
     std::function<void()> m_onPlaybackEnded;
 };

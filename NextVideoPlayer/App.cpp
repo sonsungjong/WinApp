@@ -148,7 +148,6 @@ try
         if (api)
             try
             {
-                control->Tick();
                 api->Configure(config.api);
                 api->Tick();
             }

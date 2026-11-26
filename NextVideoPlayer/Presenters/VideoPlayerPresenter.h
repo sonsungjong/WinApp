@@ -38,8 +38,8 @@ private:
     void OnFilesDropped(const std::vector<std::wstring>& files);
     void OnPlaylistFilesDropped(const std::vector<std::wstring>& files);
     void OnMediaLoaded();
-    void SaveAutoBookmark(const std::wstring& path, double pos, double dur);
     void SaveActiveAutoBookmark();
+    void JumpToBookmark(double seconds);
     MainContextMenuData BuildContextMenuData();
     void OpenBookmarksDialog(bool focusNoteInput);
     void OnTopMostToggled();
@@ -60,10 +60,7 @@ private:
     bool m_ticking = false;
     bool m_settingsDirty = false;
     ULONGLONG m_lastSettingsChange = 0;
-    std::uint64_t m_lastTrackedMediaGen = 0;
-    std::wstring m_lastTrackedFile;
-    double m_lastTrackedPos = 0.0;
-    double m_lastTrackedDur = 0.0;
+    std::uint64_t m_menuMediaGeneration = 0;
     std::vector<std::wstring> m_menuRecentFiles;
     std::vector<std::int64_t> m_menuAudioTrackIds;
     std::vector<std::int64_t> m_menuSubTrackIds;

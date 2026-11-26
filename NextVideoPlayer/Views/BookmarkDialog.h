@@ -12,6 +12,7 @@ public:
         HINSTANCE hInstance,
         HWND parentHwnd,
         const std::wstring& mediaFilePath,
+        std::function<bool()> isCurrentMedia,
         std::function<double()> currentPositionProvider,
         MediaHistoryService& history,
         std::function<void(double)> onJumpToPosition,

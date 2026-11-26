@@ -411,7 +411,8 @@ bool SettingsView::ShowModal(HINSTANCE hInstance, HWND parentHwnd, const AppConf
     m_running = true;
 
     MSG msg{};
-    while (m_running && GetMessageW(&msg, nullptr, 0, 0) > 0)
+    BOOL result = TRUE;
+    while (m_running && (result = GetMessageW(&msg, nullptr, 0, 0)) > 0)
     {
         if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
         {
@@ -425,6 +426,7 @@ bool SettingsView::ShowModal(HINSTANCE hInstance, HWND parentHwnd, const AppConf
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    if (result == 0) PostQuitMessage(static_cast<int>(msg.wParam));
 
     if (parentWasEnabled && IsWindow(parentHwnd))
     {
@@ -2123,6 +2125,7 @@ LRESULT SettingsView::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
         return 0;
 
     case WM_DESTROY:
+        m_running = false;
         DiscardDeviceResources();
         return 0;
 

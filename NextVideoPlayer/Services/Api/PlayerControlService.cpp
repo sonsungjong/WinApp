@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <set>
+#include <stdexcept>
 
 PlayerControlService::PlayerControlService(IVideoModel &video, PlaylistModel &playlist, PlaylistPresenter &presenter,
                                            IMainView &window, AppConfig &config, std::function<void(bool)> changed)
@@ -10,9 +11,9 @@ PlayerControlService::PlayerControlService(IVideoModel &video, PlaylistModel &pl
       m_changed(std::move(changed))
 {
     GUID id{};
-    CoCreateGuid(&id);
     wchar_t text[40]{};
-    StringFromGUID2(id, text, 40);
+    if (FAILED(CoCreateGuid(&id)) || StringFromGUID2(id, text, 40) == 0)
+        throw std::runtime_error("Could not create the player instance ID");
     m_instanceId = Api::ToUtf8(text);
 }
 Api::Result PlayerControlService::Execute(const Api::Command &command)
@@ -50,8 +51,6 @@ Api::Result PlayerControlService::Execute(const Api::Command &command)
         m_playlist.GetItems().empty())
         return fail("no_media", "No media is selected");
 
-    if (opensMedia || command.positionMs || (command.playback && *command.playback == "stopped"))
-        m_pendingPosition.reset();
     if (!paths.empty() && !m_playlistPresenter.OpenFiles(paths))
         return fail("open_failed", "Could not open the selected media");
     if (command.playlistIndex && !m_playlistPresenter.PlayIndex(*command.playlistIndex))
@@ -101,38 +100,12 @@ Api::Result PlayerControlService::Execute(const Api::Command &command)
                 m_video.Pause();
         }
     }
-    if (command.positionMs && m_video.GetState() != PlaybackState::Stopped)
-    {
-        if (m_video.IsMediaReady())
-            m_video.SeekAbsolute(*command.positionMs / 1000.0);
-        else
-        {
-            m_pendingPosition = *command.positionMs / 1000.0;
-            m_pendingFile = ToUtf8(m_video.GetFilePath());
-            m_pendingGeneration = m_video.GetMediaGeneration();
-        }
-    }
+    const bool seeks = command.positionMs && m_video.GetState() != PlaybackState::Stopped;
+    if (seeks)
+        m_video.SeekAbsolute(*command.positionMs / 1000.0);
     if (m_changed && command.HasChanges())
         m_changed(persist);
-    return {true, opensMedia || m_pendingPosition.has_value(), {}, {}};
-}
-void PlayerControlService::Tick()
-{
-    if (!m_pendingPosition)
-        return;
-    if (m_video.GetMediaGeneration() != m_pendingGeneration || Api::ToUtf8(m_video.GetFilePath()) != m_pendingFile ||
-        m_video.GetState() == PlaybackState::Stopped || !m_video.GetMediaError().empty())
-    {
-        m_pendingPosition.reset();
-        return;
-    }
-    if (m_video.IsMediaReady())
-    {
-        m_video.SeekAbsolute(*m_pendingPosition);
-        m_pendingPosition.reset();
-        if (m_changed)
-            m_changed(false);
-    }
+    return {true, opensMedia || (seeks && m_video.IsLoading()), {}, {}};
 }
 Api::State PlayerControlService::Capture(bool includeFiles) const
 {

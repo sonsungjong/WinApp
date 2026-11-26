@@ -386,6 +386,12 @@ LRESULT MainView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
         if (m_onTimer) m_onTimer(static_cast<UINT_PTR>(wParam));
         return 0;
 
+    case WM_CLOSE:
+        // libmpv loses the current position when its video window is destroyed.
+        if (m_onCommand) m_onCommand(IDM_EXIT);
+        DestroyWindow(m_hWnd);
+        return 0;
+
     case WM_COMMAND:
     {
         const int commandId = LOWORD(wParam);
@@ -396,7 +402,7 @@ LRESULT MainView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
         }
         if (commandId == IDM_EXIT)
         {
-            DestroyWindow(m_hWnd);
+            SendMessageW(m_hWnd, WM_CLOSE, 0, 0);
             return 0;
         }
         if (m_onCommand) m_onCommand(commandId);

@@ -2,6 +2,7 @@
 
 #include "framework.h"
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -21,7 +22,6 @@ public:
     explicit MediaHistoryService(std::wstring filePath);
 
     void Load();
-    void Save() const;
 
     void RecordRecentFile(const std::wstring& path);
     const std::vector<std::wstring>& GetRecentFiles() const;
@@ -39,6 +39,9 @@ public:
     void ClearBookmarks(const std::wstring& path);
 
 private:
+    bool Update(const std::function<bool()>& change);
+    bool ReadFromDisk();
+    bool WriteToDisk() const;
     static std::wstring NormalizeKey(const std::wstring& path);
     static std::string ToUtf8(const std::wstring& wide);
     static std::wstring FromUtf8(const char* utf8);

@@ -62,6 +62,7 @@ namespace
             HINSTANCE inst,
             HWND parent,
             std::wstring mediaPath,
+            std::function<bool()> isCurrentMedia,
             std::function<double()> posProvider,
             MediaHistoryService& history,
             std::function<void(double)> onJump,
@@ -69,6 +70,7 @@ namespace
             : m_inst(inst),
               m_parent(parent),
               m_mediaPath(std::move(mediaPath)),
+              m_isCurrentMedia(std::move(isCurrentMedia)),
               m_posProvider(std::move(posProvider)),
               m_history(history),
               m_onJump(std::move(onJump)),
@@ -164,7 +166,8 @@ namespace
 
             m_running = true;
             MSG msg{};
-            while (m_running && GetMessageW(&msg, nullptr, 0, 0) > 0)
+            BOOL result = TRUE;
+            while (m_running && (result = GetMessageW(&msg, nullptr, 0, 0)) > 0)
             {
                 if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE)
                 {
@@ -191,6 +194,7 @@ namespace
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
+            if (result == 0) PostQuitMessage(static_cast<int>(msg.wParam));
 
             if (parentEnabled && IsWindow(m_parent))
             {
@@ -304,7 +308,7 @@ namespace
 
         void SubmitNote()
         {
-            if (m_mediaPath.empty()) return;
+            if (!m_isCurrentMedia()) { Close(); return; }
             WCHAR buf[256]{};
             if (m_noteEdit && IsWindow(m_noteEdit))
             {
@@ -705,6 +709,7 @@ namespace
             case WM_NCPAINT: return 0;
             case WM_NCACTIVATE: return TRUE;
             case WM_TIMER:
+                if (!m_isCurrentMedia()) { Close(); return 0; }
                 if (wParam == 1 && m_editingId == 0)
                 {
                     InvalidateRect(hwnd, nullptr, FALSE);
@@ -818,7 +823,7 @@ namespace
                         else if (pressed >= kIdJumpBase && pressed < kIdEditBase)
                         {
                             const int idx = pressed - kIdJumpBase;
-                            if (idx >= 0 && idx < static_cast<int>(m_bookmarks.size()) && m_onJump)
+                            if (idx >= 0 && idx < static_cast<int>(m_bookmarks.size()) && m_onJump && m_isCurrentMedia())
                             {
                                 m_onJump(m_bookmarks[idx].positionSeconds);
                             }
@@ -860,6 +865,7 @@ namespace
                 Close();
                 return 0;
             case WM_DESTROY:
+                m_running = false;
                 DiscardResources();
                 return 0;
             case WM_NCDESTROY:
@@ -878,6 +884,7 @@ namespace
         HFONT m_editFont = nullptr;
         UINT m_dpi = 96;
         std::wstring m_mediaPath;
+        std::function<bool()> m_isCurrentMedia;
         std::function<double()> m_posProvider;
         MediaHistoryService& m_history;
         std::function<void(double)> m_onJump;
@@ -925,6 +932,7 @@ void BookmarkDialog::ShowModal(
     HINSTANCE hInstance,
     HWND parentHwnd,
     const std::wstring& mediaFilePath,
+    std::function<bool()> isCurrentMedia,
     std::function<double()> currentPositionProvider,
     MediaHistoryService& history,
     std::function<void(double)> onJumpToPosition,
@@ -938,6 +946,7 @@ void BookmarkDialog::ShowModal(
         hInstance,
         parentHwnd,
         mediaFilePath,
+        std::move(isCurrentMedia),
         std::move(currentPositionProvider),
         history,
         std::move(onJumpToPosition),

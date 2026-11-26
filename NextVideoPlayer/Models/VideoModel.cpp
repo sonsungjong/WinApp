@@ -141,6 +141,8 @@ bool VideoModel::LoadFileInternal(const std::wstring& filePath)
         return false;
     }
 
+    // The previous file's time-pos and duration are available until loadfile.
+    if (m_mediaReady && m_onMediaClosing) m_onMediaClosing(false);
     ClearABLoop();
     m_subtitleDelay = 0.0;
     mpv_set_property(m_mpv, "sub-delay", MPV_FORMAT_DOUBLE, &m_subtitleDelay);
@@ -167,10 +169,10 @@ bool VideoModel::LoadFileInternal(const std::wstring& filePath)
 
     m_filePath = filePath;
     ++m_mediaGeneration;
+    m_pendingSeek.reset();
     m_state = PlaybackState::Playing;
     m_mediaReady = false;
     m_loading = true;
-    m_naturalEndPending = false;
     m_mediaError.clear();
     return true;
 }
@@ -207,9 +209,11 @@ void VideoModel::Pause()
 
 void VideoModel::Stop()
 {
+    if (m_mediaReady && m_onMediaClosing) m_onMediaClosing(false);
     m_mediaReady = false;
     m_loading = false;
     m_playbackEntryId = -1;
+    m_pendingSeek.reset();
     if (m_mpv)
     {
         const char* cmd[] = { "stop", nullptr };
@@ -238,6 +242,11 @@ void VideoModel::ProcessEvents()
         {
             m_mediaReady = true;
             m_loading = false;
+            if (m_pendingSeek)
+            {
+                SeekAbsolute(*m_pendingSeek);
+                m_pendingSeek.reset();
+            }
             if (!m_pendingSubtitles.empty())
             {
                 auto pending = std::move(m_pendingSubtitles);
@@ -265,12 +274,13 @@ void VideoModel::ProcessEvents()
             }
 
             m_playbackEntryId = -1;
+            m_pendingSeek.reset();
             m_mediaReady = false;
             m_loading = false;
             if (endFile->reason == MPV_END_FILE_REASON_EOF)
             {
                 m_state = PlaybackState::Stopped;
-                m_naturalEndPending = true;
+                if (m_onMediaClosing) m_onMediaClosing(true);
                 if (m_onPlaybackEnded) m_onPlaybackEnded();
             }
             else if (endFile->reason == MPV_END_FILE_REASON_ERROR)
@@ -289,6 +299,11 @@ void VideoModel::SeekAbsolute(double seconds)
         return;
     }
 
+    if (m_loading)
+    {
+        m_pendingSeek = seconds;
+        return;
+    }
     double duration = GetDuration();
     if (duration > 0.0)
     {
@@ -806,16 +821,14 @@ void VideoModel::SetOnMediaLoaded(std::function<void()> handler)
     m_onMediaLoaded = std::move(handler);
 }
 
+void VideoModel::SetOnMediaClosing(std::function<void(bool)> handler)
+{
+    m_onMediaClosing = std::move(handler);
+}
+
 void VideoModel::SetOnPlaybackEnded(std::function<void()> handler)
 {
     m_onPlaybackEnded = std::move(handler);
-}
-
-bool VideoModel::ConsumeNaturalEnd()
-{
-    const bool ended = m_naturalEndPending;
-    m_naturalEndPending = false;
-    return ended;
 }
 
 PlaybackState VideoModel::GetState() const

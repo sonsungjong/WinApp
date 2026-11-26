@@ -1,6 +1,7 @@
 #include "Models/MediaHistoryService.h"
 #include <cJSON.h>
 #include <algorithm>
+#include <cmath>
 #include <cwctype>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +15,54 @@ namespace
     constexpr double kMinResumeSeconds = 3.0;
     constexpr double kEndMarginSeconds = 5.0;
     constexpr double kEndMarginRatio = 0.98;
+    constexpr std::size_t kMaxHistoryBytes = 8u * 1024u * 1024u;
+    constexpr std::uint64_t kMaxJsonId = (1ULL << 53) - 1;
+
+    // Serialize a complete read/modify/replace across player processes. Lock a
+    // separate file because replacing the JSON changes its file identity.
+    class HistoryLock
+    {
+    public:
+        explicit HistoryLock(const std::filesystem::path& path)
+        {
+            std::error_code ec;
+            if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ec);
+            if (ec) return;
+            m_file = CreateFileW((path.wstring() + L".lock").c_str(), GENERIC_READ | GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            OVERLAPPED offset{};
+            if (m_file != INVALID_HANDLE_VALUE && !LockFileEx(m_file, LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &offset))
+            {
+                CloseHandle(m_file);
+                m_file = INVALID_HANDLE_VALUE;
+            }
+        }
+        ~HistoryLock()
+        {
+            if (m_file == INVALID_HANDLE_VALUE) return;
+            OVERLAPPED offset{};
+            UnlockFileEx(m_file, 0, 1, 0, &offset);
+            CloseHandle(m_file);
+        }
+        HistoryLock(const HistoryLock&) = delete;
+        HistoryLock& operator=(const HistoryLock&) = delete;
+        explicit operator bool() const { return m_file != INVALID_HANDLE_VALUE; }
+    private:
+        HANDLE m_file = INVALID_HANDLE_VALUE;
+    };
+
+    bool BookmarkLess(const BookmarkItem& a, const BookmarkItem& b)
+    {
+        if (a.positionSeconds != b.positionSeconds) return a.positionSeconds < b.positionSeconds;
+        if (a.isAuto != b.isAuto) return a.isAuto;
+        return a.id < b.id;
+    }
+
+    bool IsBookmarkId(const cJSON* node)
+    {
+        return cJSON_IsNumber(node) && node->valuedouble >= 1 && node->valuedouble <= kMaxJsonId &&
+            std::floor(node->valuedouble) == node->valuedouble;
+    }
 }
 
 MediaHistoryService::MediaHistoryService(std::wstring filePath)
@@ -69,36 +118,47 @@ std::wstring MediaHistoryService::FromUtf8(const char* utf8)
 
 void MediaHistoryService::Load()
 {
+    if (m_filePath.empty()) return;
+    HistoryLock lock(m_filePath);
+    if (lock) ReadFromDisk();
+}
+
+bool MediaHistoryService::Update(const std::function<bool()>& change)
+{
+    if (m_filePath.empty()) return change();
+    HistoryLock lock(m_filePath);
+    if (!lock || !ReadFromDisk() || !change()) return false;
+    if (WriteToDisk()) return true;
+    ReadFromDisk();
+    return false;
+}
+
+bool MediaHistoryService::ReadFromDisk()
+{
     m_recentFiles.clear();
     m_resumePositions.clear();
     m_bookmarks.clear();
     m_nextBookmarkId = 1;
 
-    if (m_filePath.empty())
-    {
-        return;
-    }
-
     std::error_code ec;
     const std::filesystem::path fsPath(m_filePath);
     const auto fileSize = std::filesystem::file_size(fsPath, ec);
-    if (ec || fileSize == 0 || fileSize > 8u * 1024u * 1024u)
-    {
-        return;
-    }
+    if (ec) return ec == std::errc::no_such_file_or_directory;
+    if (fileSize == 0) return true;
+    if (fileSize > kMaxHistoryBytes) return false;
 
     std::ifstream in(fsPath, std::ios::binary);
     if (!in.is_open())
     {
-        return;
+        return false;
     }
 
     std::string json(static_cast<std::size_t>(fileSize), '\0');
     in.read(json.data(), static_cast<std::streamsize>(fileSize));
     const std::streamsize readCount = in.gcount();
-    if (readCount <= 0)
+    if (readCount != static_cast<std::streamsize>(fileSize))
     {
-        return;
+        return false;
     }
     json.resize(static_cast<std::size_t>(readCount));
 
@@ -106,8 +166,10 @@ void MediaHistoryService::Load()
         cJSON_ParseWithLength(json.data(), json.size()), &cJSON_Delete);
     if (!root || !cJSON_IsObject(root.get()))
     {
-        return;
+        return true; // Retain the empty-history recovery behavior for malformed JSON.
     }
+    const cJSON* nextId = cJSON_GetObjectItemCaseSensitive(root.get(), "nextBookmarkId");
+    if (IsBookmarkId(nextId)) m_nextBookmarkId = static_cast<std::uint64_t>(nextId->valuedouble);
 
     const cJSON* recentArr = cJSON_GetObjectItemCaseSensitive(root.get(), "recentFiles");
     if (cJSON_IsArray(recentArr))
@@ -130,7 +192,7 @@ void MediaHistoryService::Load()
     {
         for (const cJSON* entry = resumeObj->child; entry && m_resumePositions.size() < kMaxResumeEntries; entry = entry->next)
         {
-            if (entry->string && cJSON_IsNumber(entry) && entry->valuedouble >= kMinResumeSeconds)
+            if (entry->string && cJSON_IsNumber(entry) && std::isfinite(entry->valuedouble) && entry->valuedouble >= kMinResumeSeconds)
             {
                 const std::wstring key = NormalizeKey(FromUtf8(entry->string));
                 if (!key.empty())
@@ -166,13 +228,13 @@ void MediaHistoryService::Load()
                 const cJSON* idNode = cJSON_GetObjectItemCaseSensitive(bNode, "id");
                 const cJSON* posNode = cJSON_GetObjectItemCaseSensitive(bNode, "pos");
                 const cJSON* noteNode = cJSON_GetObjectItemCaseSensitive(bNode, "note");
-                if (!cJSON_IsNumber(posNode))
+                if (!cJSON_IsNumber(posNode) || !std::isfinite(posNode->valuedouble))
                 {
                     continue;
                 }
 
                 BookmarkItem bm;
-                bm.id = (cJSON_IsNumber(idNode) && idNode->valuedouble >= 1.0)
+                bm.id = IsBookmarkId(idNode)
                     ? static_cast<std::uint64_t>(idNode->valuedouble)
                     : m_nextBookmarkId++;
                 m_nextBookmarkId = (std::max)(m_nextBookmarkId, bm.id + 1);
@@ -186,35 +248,25 @@ void MediaHistoryService::Load()
 
             if (!items.empty())
             {
-                std::sort(items.begin(), items.end(), [](const BookmarkItem& a, const BookmarkItem& b) {
-                    return a.positionSeconds < b.positionSeconds;
-                });
+                std::sort(items.begin(), items.end(), BookmarkLess);
                 m_bookmarks[key] = std::move(items);
             }
         }
     }
+    return true;
 }
 
-void MediaHistoryService::Save() const
+bool MediaHistoryService::WriteToDisk() const
 {
-    if (m_filePath.empty())
-    {
-        return;
-    }
-
     std::error_code ec;
     const std::filesystem::path targetPath(m_filePath);
-    if (!targetPath.parent_path().empty())
-    {
-        std::filesystem::create_directories(targetPath.parent_path(), ec);
-    }
-
     std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_CreateObject(), &cJSON_Delete);
     if (!root)
     {
-        return;
+        return false;
     }
     cJSON_AddNumberToObject(root.get(), "version", 1);
+    cJSON_AddNumberToObject(root.get(), "nextBookmarkId", static_cast<double>(m_nextBookmarkId));
 
     cJSON* recentArr = cJSON_AddArrayToObject(root.get(), "recentFiles");
     if (recentArr)
@@ -280,28 +332,23 @@ void MediaHistoryService::Save() const
     std::unique_ptr<char, decltype(&cJSON_free)> printed(cJSON_PrintUnformatted(root.get()), &cJSON_free);
     if (!printed)
     {
-        return;
+        return false;
     }
+    const std::size_t len = std::strlen(printed.get());
+    if (len > kMaxHistoryBytes) return false;
 
     const std::filesystem::path tempPath = targetPath.wstring() + L".tmp";
     std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
     if (!out.is_open())
     {
-        return;
+        return false;
     }
-    const std::size_t len = std::strlen(printed.get());
     out.write(printed.get(), static_cast<std::streamsize>(len));
     out.close();
-    if (!out)
-    {
-        std::filesystem::remove(tempPath, ec);
-        return;
-    }
-    if (!MoveFileExW(tempPath.c_str(), targetPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-    {
-        std::filesystem::copy_file(tempPath, targetPath, std::filesystem::copy_options::overwrite_existing, ec);
-        std::filesystem::remove(tempPath, ec);
-    }
+    if (out && MoveFileExW(tempPath.c_str(), targetPath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return true;
+    std::filesystem::remove(tempPath, ec);
+    return false;
 }
 
 void MediaHistoryService::RecordRecentFile(const std::wstring& path)
@@ -311,17 +358,14 @@ void MediaHistoryService::RecordRecentFile(const std::wstring& path)
         return;
     }
     const std::wstring targetKey = NormalizeKey(path);
-    m_recentFiles.erase(
-        std::remove_if(m_recentFiles.begin(), m_recentFiles.end(), [&](const std::wstring& existing) {
+    Update([&]() {
+        std::erase_if(m_recentFiles, [&](const std::wstring& existing) {
             return NormalizeKey(existing) == targetKey;
-        }),
-        m_recentFiles.end());
-    m_recentFiles.insert(m_recentFiles.begin(), path);
-    if (m_recentFiles.size() > kMaxRecentFiles)
-    {
-        m_recentFiles.resize(kMaxRecentFiles);
-    }
-    Save();
+        });
+        m_recentFiles.insert(m_recentFiles.begin(), path);
+        if (m_recentFiles.size() > kMaxRecentFiles) m_recentFiles.resize(kMaxRecentFiles);
+        return true;
+    });
 }
 
 const std::vector<std::wstring>& MediaHistoryService::GetRecentFiles() const
@@ -331,12 +375,11 @@ const std::vector<std::wstring>& MediaHistoryService::GetRecentFiles() const
 
 void MediaHistoryService::ClearRecentFiles()
 {
-    if (m_recentFiles.empty())
-    {
-        return;
-    }
-    m_recentFiles.clear();
-    Save();
+    Update([&]() {
+        if (m_recentFiles.empty()) return false;
+        m_recentFiles.clear();
+        return true;
+    });
 }
 
 void MediaHistoryService::SetResumePosition(const std::wstring& path, double positionSeconds, double durationSeconds)
@@ -359,25 +402,19 @@ void MediaHistoryService::SetResumePosition(const std::wstring& path, double pos
 
     if (nearEnd)
     {
-        if (m_resumePositions.erase(key) > 0)
-        {
-            Save();
-        }
+        ClearResumePosition(path);
         return;
     }
 
-    auto existing = m_resumePositions.find(key);
-    if (existing != m_resumePositions.end() && std::abs(existing->second - positionSeconds) < 0.5)
-    {
-        return;
-    }
-
-    if (existing == m_resumePositions.end() && m_resumePositions.size() >= kMaxResumeEntries)
-    {
-        m_resumePositions.erase(m_resumePositions.begin());
-    }
-    m_resumePositions[key] = positionSeconds;
-    Save();
+    Update([&]() {
+        auto existing = m_resumePositions.find(key);
+        if (existing != m_resumePositions.end() && std::abs(existing->second - positionSeconds) < 0.5)
+            return false;
+        if (existing == m_resumePositions.end() && m_resumePositions.size() >= kMaxResumeEntries)
+            m_resumePositions.erase(m_resumePositions.begin());
+        m_resumePositions[key] = positionSeconds;
+        return true;
+    });
 }
 
 void MediaHistoryService::ClearResumePosition(const std::wstring& path)
@@ -387,10 +424,7 @@ void MediaHistoryService::ClearResumePosition(const std::wstring& path)
     {
         return;
     }
-    if (m_resumePositions.erase(key) > 0)
-    {
-        Save();
-    }
+    Update([&]() { return m_resumePositions.erase(key) > 0; });
 }
 
 std::optional<double> MediaHistoryService::GetResumePosition(const std::wstring& path) const
@@ -436,17 +470,7 @@ std::vector<BookmarkItem> MediaHistoryService::GetCombinedBookmarks(const std::w
         autoItem.isAuto = true;
         combined.push_back(std::move(autoItem));
     }
-    std::sort(combined.begin(), combined.end(), [](const BookmarkItem& a, const BookmarkItem& b) {
-        if (std::abs(a.positionSeconds - b.positionSeconds) > 0.001)
-        {
-            return a.positionSeconds < b.positionSeconds;
-        }
-        if (a.isAuto != b.isAuto)
-        {
-            return a.isAuto;
-        }
-        return a.id < b.id;
-    });
+    std::sort(combined.begin(), combined.end(), BookmarkLess);
     return combined;
 }
 
@@ -459,74 +483,53 @@ BookmarkItem MediaHistoryService::AddBookmark(const std::wstring& path, double p
         return item;
     }
 
-    item.id = m_nextBookmarkId++;
-    item.positionSeconds = (std::max)(0.0, positionSeconds);
-    item.note = note;
-
-    auto& list = m_bookmarks[key];
-    list.push_back(item);
-    std::sort(list.begin(), list.end(), [](const BookmarkItem& a, const BookmarkItem& b) {
-        if (std::abs(a.positionSeconds - b.positionSeconds) > 0.001)
-        {
-            return a.positionSeconds < b.positionSeconds;
-        }
-        return a.id < b.id;
+    const bool saved = Update([&]() {
+        if (m_nextBookmarkId >= kMaxJsonId) return false;
+        item.id = m_nextBookmarkId++;
+        item.positionSeconds = (std::max)(0.0, positionSeconds);
+        item.note = note;
+        auto& list = m_bookmarks[key];
+        list.insert(std::lower_bound(list.begin(), list.end(), item, BookmarkLess), item);
+        return true;
     });
-    Save();
-    return item;
+    return saved ? item : BookmarkItem{};
 }
 
 bool MediaHistoryService::UpdateBookmarkNote(const std::wstring& path, std::uint64_t id, const std::wstring& note)
 {
     const std::wstring key = NormalizeKey(path);
-    const auto it = m_bookmarks.find(key);
-    if (it == m_bookmarks.end())
-    {
-        return false;
-    }
-    for (auto& item : it->second)
-    {
-        if (item.id == id)
+    return Update([&]() {
+        const auto it = m_bookmarks.find(key);
+        if (it == m_bookmarks.end()) return false;
+        for (auto& item : it->second)
         {
-            item.note = note;
-            Save();
-            return true;
+            if (item.id == id)
+            {
+                item.note = note;
+                return true;
+            }
         }
-    }
-    return false;
+        return false;
+    });
 }
 
 bool MediaHistoryService::RemoveBookmark(const std::wstring& path, std::uint64_t id)
 {
     const std::wstring key = NormalizeKey(path);
-    const auto it = m_bookmarks.find(key);
-    if (it == m_bookmarks.end())
-    {
-        return false;
-    }
-    auto& list = it->second;
-    const std::size_t before = list.size();
-    list.erase(
-        std::remove_if(list.begin(), list.end(), [id](const BookmarkItem& item) { return item.id == id; }),
-        list.end());
-    if (list.size() == before)
-    {
-        return false;
-    }
-    if (list.empty())
-    {
-        m_bookmarks.erase(it);
-    }
-    Save();
-    return true;
+    return Update([&]() {
+        const auto it = m_bookmarks.find(key);
+        if (it == m_bookmarks.end()) return false;
+        auto& list = it->second;
+        if (std::erase_if(list, [id](const BookmarkItem& item) { return item.id == id; }) == 0)
+            return false;
+        if (list.empty()) m_bookmarks.erase(it);
+        return true;
+    });
 }
 
 void MediaHistoryService::ClearBookmarks(const std::wstring& path)
 {
     const std::wstring key = NormalizeKey(path);
-    if (m_bookmarks.erase(key) > 0)
-    {
-        Save();
-    }
+    Update([&]() { return m_bookmarks.erase(key) > 0; });
 }
 

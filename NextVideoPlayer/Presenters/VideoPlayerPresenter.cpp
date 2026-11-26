@@ -21,6 +21,7 @@ VideoPlayerPresenter::~VideoPlayerPresenter()
     }
     m_shell.SetContextMenuDataProvider({});
     m_model.SetOnMediaLoaded({});
+    m_model.SetOnMediaClosing({});
     m_playlistPresenter.SetOnChanged({});
     m_playlistPresenter.SetOnFilesDropped({});
     m_controlBarPresenter.SetOnStateChanged({});
@@ -63,16 +64,17 @@ bool VideoPlayerPresenter::Initialize()
 
     m_shell.SetContextMenuDataProvider([this]() { return BuildContextMenuData(); });
     m_model.SetOnMediaLoaded([this]() { OnMediaLoaded(); });
+    m_model.SetOnMediaClosing([this](bool reachedEnd) {
+        if (reachedEnd) m_history.ClearResumePosition(m_model.GetFilePath());
+        else SaveActiveAutoBookmark();
+    });
 
     m_player.SetOnOpenFileRequested([this]() { OnOpenFileRequested(); });
     m_player.SetOnOpenSubtitleRequested([this]() { OnOpenSubtitleRequested(); });
     m_player.SetOnScreenshotRequested([this]() { OnScreenshotRequested(); });
     m_player.SetOnFilesDropped([this](const auto& files) { OnFilesDropped(files); });
     m_player.SetOnPlayPauseRequested([this]() { m_controlBarPresenter.PlayPause(); });
-    m_player.SetOnStopRequested([this]() {
-        SaveActiveAutoBookmark();
-        m_controlBarPresenter.Stop();
-    });
+    m_player.SetOnStopRequested([this]() { m_controlBarPresenter.Stop(); });
     m_player.SetOnPrevRequested([this]() { m_playlistPresenter.PlayPrevious(); });
     m_player.SetOnNextRequested([this]() { m_playlistPresenter.PlayNext(); });
     m_player.SetOnSeekDirection([this](int direction) { m_controlBarPresenter.SeekRelative(direction * m_config.seekStepSeconds); });
@@ -114,39 +116,17 @@ void VideoPlayerPresenter::Tick()
     m_model.ProcessEvents();
     m_player.UpdateFullscreenAutoHide();
 
-    if (m_model.ConsumeNaturalEnd() && !m_lastTrackedFile.empty())
-    {
-        m_history.ClearResumePosition(m_lastTrackedFile);
-        m_lastTrackedFile.clear();
-        m_lastTrackedPos = 0.0;
-        m_lastTrackedDur = 0.0;
-    }
-
-    const std::uint64_t currentGen = m_model.GetMediaGeneration();
-    if (currentGen != m_lastTrackedMediaGen)
-    {
-        if (!m_lastTrackedFile.empty())
-        {
-            SaveAutoBookmark(m_lastTrackedFile, m_lastTrackedPos, m_lastTrackedDur);
-        }
-        m_lastTrackedMediaGen = currentGen;
-        m_lastTrackedFile = m_model.GetFilePath();
-        m_lastTrackedPos = m_model.IsMediaReady() ? m_model.GetPosition() : 0.0;
-        m_lastTrackedDur = m_model.IsMediaReady() ? m_model.GetDuration() : 0.0;
-    }
-    else if (m_model.IsMediaReady() && !m_model.GetFilePath().empty())
-    {
-        m_lastTrackedFile = m_model.GetFilePath();
-        m_lastTrackedPos = m_model.GetPosition();
-        m_lastTrackedDur = m_model.GetDuration();
-    }
-
     if (m_settingsDirty && GetTickCount64() - m_lastSettingsChange >= 300) SaveConfig();
     UpdateView();
 }
 
 void VideoPlayerPresenter::HandleShellCommand(int commandId)
 {
+    if (commandId == IDM_EXIT)
+    {
+        m_model.Stop();
+        return;
+    }
     if (commandId == IDM_RECENT_CLEAR)
     {
         m_history.ClearRecentFiles();
@@ -168,12 +148,16 @@ void VideoPlayerPresenter::HandleShellCommand(int commandId)
                     MB_OK | MB_ICONWARNING);
                 return;
             }
-            SaveActiveAutoBookmark();
             m_playlistPresenter.OpenFile(target);
             UpdateView();
         }
         return;
     }
+    // The popup keeps pumping playback messages while the user chooses an item.
+    const bool usesMenuMedia = commandId == IDM_AUDIO_TRACK_NONE || commandId == IDM_SUB_TRACK_NONE ||
+        (commandId >= IDM_AUDIO_TRACK_BASE && commandId < IDM_BOOKMARK_JUMP_BASE + 100);
+    if (usesMenuMedia && m_menuMediaGeneration != m_model.GetMediaGeneration()) return;
+
     if (commandId == IDM_AUDIO_TRACK_NONE)
     {
         m_model.SelectAudioTrack(0);
@@ -211,8 +195,7 @@ void VideoPlayerPresenter::HandleShellCommand(int commandId)
         const std::size_t idx = static_cast<std::size_t>(commandId - IDM_BOOKMARK_JUMP_BASE);
         if (idx < m_menuBookmarkPositions.size() && m_model.HasMedia())
         {
-            m_controlBarPresenter.SeekAbsolute(m_menuBookmarkPositions[idx]);
-            UpdateView();
+            JumpToBookmark(m_menuBookmarkPositions[idx]);
         }
         return;
     }
@@ -278,19 +261,6 @@ void VideoPlayerPresenter::SaveConfig()
 
 void VideoPlayerPresenter::OnPlaybackChanged(bool saveSettings)
 {
-    if (m_model.IsMediaReady() && !m_model.GetFilePath().empty())
-    {
-        m_lastTrackedFile = m_model.GetFilePath();
-        m_lastTrackedPos = m_model.GetPosition();
-        m_lastTrackedDur = m_model.GetDuration();
-    }
-    else if (m_model.GetState() == PlaybackState::Stopped && !m_lastTrackedFile.empty())
-    {
-        SaveAutoBookmark(m_lastTrackedFile, m_lastTrackedPos, m_lastTrackedDur);
-        m_lastTrackedFile.clear();
-        m_lastTrackedPos = 0.0;
-        m_lastTrackedDur = 0.0;
-    }
     if (saveSettings)
     {
         SyncConfig();
@@ -305,7 +275,6 @@ void VideoPlayerPresenter::OnOpenFileRequested()
     const auto files = m_player.PromptOpenVideoFiles();
     if (!files.empty())
     {
-        SaveActiveAutoBookmark();
         m_playlistPresenter.OpenFiles(files);
     }
 }
@@ -350,7 +319,6 @@ void VideoPlayerPresenter::OnFilesDropped(const std::vector<std::wstring>& files
     }
     if (!videos.empty())
     {
-        SaveActiveAutoBookmark();
         m_playlistPresenter.OpenFiles(videos);
     }
     for (const auto& file : files)
@@ -385,47 +353,26 @@ void VideoPlayerPresenter::OnMediaLoaded()
     if (!path.empty())
     {
         m_history.RecordRecentFile(path);
-        m_lastTrackedMediaGen = m_model.GetMediaGeneration();
-        m_lastTrackedFile = path;
-        m_lastTrackedPos = m_model.GetPosition();
-        m_lastTrackedDur = m_model.GetDuration();
     }
     UpdateView();
 }
 
-void VideoPlayerPresenter::SaveAutoBookmark(const std::wstring& path, double pos, double dur)
-{
-    if (!m_config.resumePlayback || path.empty())
-    {
-        return;
-    }
-    m_history.SetResumePosition(path, pos, dur);
-}
-
 void VideoPlayerPresenter::SaveActiveAutoBookmark()
 {
-    if (m_model.IsMediaReady() && !m_model.GetFilePath().empty())
+    if (m_config.resumePlayback && m_model.IsMediaReady())
     {
-        SaveAutoBookmark(m_model.GetFilePath(), m_model.GetPosition(), m_model.GetDuration());
-        m_lastTrackedFile.clear();
-        m_lastTrackedPos = 0.0;
-        m_lastTrackedDur = 0.0;
-    }
-    else if (!m_lastTrackedFile.empty())
-    {
-        SaveAutoBookmark(m_lastTrackedFile, m_lastTrackedPos, m_lastTrackedDur);
-        m_lastTrackedFile.clear();
-        m_lastTrackedPos = 0.0;
-        m_lastTrackedDur = 0.0;
+        m_history.SetResumePosition(m_model.GetFilePath(), m_model.GetPosition(), m_model.GetDuration());
     }
 }
 
 MainContextMenuData VideoPlayerPresenter::BuildContextMenuData()
 {
+    m_history.Load(); // Another player can update the same user's history.
     MainContextMenuData data;
     data.hasMedia = m_model.HasMedia();
     data.recentFiles = m_history.GetRecentFiles();
     m_menuRecentFiles = data.recentFiles;
+    m_menuMediaGeneration = m_model.GetMediaGeneration();
 
     m_menuAudioTrackIds.clear();
     m_menuSubTrackIds.clear();
@@ -466,18 +413,22 @@ void VideoPlayerPresenter::OpenBookmarksDialog(bool focusNoteInput)
         return;
     }
 
+    m_history.Load();
     BookmarkDialog::ShowModal(
         m_player.GetInstance(),
         m_shell.GetHwnd(),
         m_model.GetFilePath(),
+        [this, generation = m_model.GetMediaGeneration()]() { return generation == m_model.GetMediaGeneration(); },
         [this]() { return m_model.GetPosition(); },
         m_history,
-        [this](double pos)
-        {
-            m_controlBarPresenter.SeekAbsolute(pos);
-            UpdateView();
-        },
+        [this](double pos) { JumpToBookmark(pos); },
         focusNoteInput);
+}
+
+void VideoPlayerPresenter::JumpToBookmark(double seconds)
+{
+    if (m_model.GetState() == PlaybackState::Stopped) m_model.Play();
+    m_controlBarPresenter.SeekAbsolute(seconds);
 }
 
 void VideoPlayerPresenter::OnTopMostToggled()

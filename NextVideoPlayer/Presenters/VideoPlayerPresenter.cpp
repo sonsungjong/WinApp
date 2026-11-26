@@ -172,7 +172,16 @@ void VideoPlayerPresenter::OnOpenFileRequested()
 
 void VideoPlayerPresenter::OnOpenSubtitleRequested()
 {
-    if (!m_model.HasMedia()) return;
+    if (!m_model.HasMedia())
+    {
+        HWND owner = GetActiveWindow();
+        if (!owner || !IsWindow(owner))
+        {
+            owner = m_shell.GetHwnd();
+        }
+        MessageBoxW(owner, L"동영상을 먼저 연 뒤 자막 파일을 불러올 수 있습니다.", L"자막 열기", MB_OK | MB_ICONINFORMATION);
+        return;
+    }
     const auto path = m_player.PromptOpenSubtitleFile();
     if (!path.empty()) m_model.LoadSubtitleFile(path);
     UpdateView();

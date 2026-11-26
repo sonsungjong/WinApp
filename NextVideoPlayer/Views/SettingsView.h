@@ -23,6 +23,10 @@ public:
     {
         m_apiStatusProvider = std::move(provider);
     }
+    void SetSubtitleNameProvider(std::function<std::wstring()> provider) override
+    {
+        m_subtitleNameProvider = std::move(provider);
+    }
     void SetOnApiPageRequested(std::function<void()> handler) override
     {
         m_onApiPageRequested = std::move(handler);
@@ -73,6 +77,7 @@ public:
         bool muted = false;
         bool bold = false;
         DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING;
+        bool ellipsis = false;
     };
 
     struct FrameBox
@@ -174,6 +179,8 @@ private:
     std::function<void()> m_onSaveClicked;
     std::function<void()> m_onCancelClicked;
     std::function<std::wstring()> m_apiStatusProvider;
+    std::function<std::wstring()> m_subtitleNameProvider;
+    std::wstring m_lastSubtitleName;
     std::function<void()> m_onApiPageRequested;
 
     Microsoft::WRL::ComPtr<ID2D1Factory> m_d2dFactory;
@@ -237,4 +244,5 @@ private:
     Microsoft::WRL::ComPtr<IDWriteTextFormat> m_btnBoldFormat;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> m_captionFormat;
     Microsoft::WRL::ComPtr<IDWriteTextFormat> m_scrollTextFormat;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> m_ellipsisLabelFormat;
 };

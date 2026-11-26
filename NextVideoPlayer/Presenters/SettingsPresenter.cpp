@@ -17,6 +17,7 @@ SettingsPresenter::~SettingsPresenter()
     m_view.SetOnCancelClicked({});
     m_view.SetOnApiPageRequested({});
     m_view.SetApiStatusProvider({});
+    m_view.SetSubtitleNameProvider({});
 }
 
 bool SettingsPresenter::ShowSettingsDialog(HINSTANCE hInstance, HWND parentHwnd, AppConfig &inOutConfig)

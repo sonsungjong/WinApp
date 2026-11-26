@@ -18,6 +18,9 @@ public:
     virtual void SetApiStatusProvider(std::function<std::wstring()> provider)
     {
     }
+    virtual void SetSubtitleNameProvider(std::function<std::wstring()> provider)
+    {
+    }
     virtual void SetOnApiPageRequested(std::function<void()> handler)
     {
     }

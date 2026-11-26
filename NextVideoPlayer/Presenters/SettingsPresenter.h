@@ -14,6 +14,10 @@ class SettingsPresenter
     {
         m_view.SetApiStatusProvider(std::move(provider));
     }
+    void SetSubtitleNameProvider(std::function<std::wstring()> provider)
+    {
+        m_view.SetSubtitleNameProvider(std::move(provider));
+    }
     void SetOnApiPageRequested(std::function<void()> handler)
     {
         m_openApiPage = std::move(handler);

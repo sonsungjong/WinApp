@@ -764,7 +764,7 @@ HRESULT SettingsView::CreateDeviceIndependentResources()
         if (FAILED(hr)) return hr;
     }
 
-    if (m_titleFormat && m_scrollTextFormat)
+    if (m_titleFormat && m_scrollTextFormat && m_ellipsisLabelFormat)
     {
         return S_OK;
     }
@@ -804,9 +804,17 @@ HRESULT SettingsView::CreateDeviceIndependentResources()
         FAILED(hr = makeFormat(12.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_WORD_WRAPPING_NO_WRAP, m_btnFormat)) ||
         FAILED(hr = makeFormat(13.0f, DWRITE_FONT_WEIGHT_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_WORD_WRAPPING_NO_WRAP, m_btnBoldFormat)) ||
         FAILED(hr = makeFormat(11.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_WORD_WRAPPING_WRAP, m_captionFormat)) ||
-        FAILED(hr = makeFormat(12.0f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_WORD_WRAPPING_WRAP, m_scrollTextFormat)))
+        FAILED(hr = makeFormat(12.0f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_WORD_WRAPPING_WRAP, m_scrollTextFormat)) ||
+        FAILED(hr = makeFormat(12.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_WORD_WRAPPING_NO_WRAP, m_ellipsisLabelFormat)))
     {
         return hr;
+    }
+
+    Microsoft::WRL::ComPtr<IDWriteInlineObject> trimSign;
+    if (SUCCEEDED(m_dwriteFactory->CreateEllipsisTrimmingSign(m_ellipsisLabelFormat.Get(), trimSign.GetAddressOf())))
+    {
+        const DWRITE_TRIMMING trimming{ DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0 };
+        m_ellipsisLabelFormat->SetTrimming(&trimming, trimSign.Get());
     }
 
     return S_OK;
@@ -912,24 +920,38 @@ void SettingsView::BuildActiveTabLayout(
         const int pct = static_cast<int>(std::round(m_currentConfig.subtitleScale * 100.0));
         swprintf_s(scaleBuf, L"%d%%", pct);
 
-        outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 304.0f, 354.0f), L"자막 표시 및 크기" });
-        outLabels.push_back({ D2D1::RectF(36.0f, 162.0f, 224.0f, 194.0f), L"자막 화면 표시  (S)" });
-        outControls.push_back({ kIdToggleSub, D2D1::RectF(246.0f, 167.0f, 288.0f, 189.0f), L"", ControlKind::Toggle, m_currentConfig.subtitleVisible });
+        const std::wstring activeSub = m_subtitleNameProvider ? m_subtitleNameProvider() : L"";
+        m_lastSubtitleName = activeSub;
 
-        outLabels.push_back({ D2D1::RectF(36.0f, 214.0f, 134.0f, 246.0f), L"글자 크기" });
-        outControls.push_back({ kIdSubScaleMinus, D2D1::RectF(140.0f, 214.0f, 176.0f, 246.0f), L"", ControlKind::StepperMinus });
-        outControls.push_back({ kIdSubScaleDisplay, D2D1::RectF(176.0f, 214.0f, 252.0f, 246.0f), scaleBuf, ControlKind::Display });
-        outControls.push_back({ kIdSubScalePlus, D2D1::RectF(252.0f, 214.0f, 288.0f, 246.0f), L"", ControlKind::StepperPlus });
-        outLabels.push_back({ D2D1::RectF(36.0f, 266.0f, 288.0f, 316.0f), L"배율 범위: 20% ~ 300% (10% 단위 조절)", true });
+        outCards.push_back({ D2D1::RectF(20.0f, 112.0f, 600.0f, 206.0f), L"현재 자막", L"Subtitle File" });
+        outInputFrames.push_back({ D2D1::RectF(36.0f, 160.0f, 444.0f, 194.0f), false });
+        outLabels.push_back({
+            D2D1::RectF(46.0f, 160.0f, 434.0f, 194.0f),
+            activeSub.empty() ? L"적용된 자막 없음" : activeSub,
+            activeSub.empty(),
+            false,
+            DWRITE_TEXT_ALIGNMENT_LEADING,
+            true });
+        outControls.push_back({ kIdSubOpen, D2D1::RectF(456.0f, 160.0f, 584.0f, 194.0f), L"자막 파일 열기", ControlKind::Button, false, false, true });
 
-        outCards.push_back({ D2D1::RectF(316.0f, 112.0f, 600.0f, 354.0f), L"싱크 및 위치 조절" });
-        outLabels.push_back({ D2D1::RectF(332.0f, 162.0f, 584.0f, 190.0f), L"자막 싱크 미세 조절" });
-        outControls.push_back({ kIdSubDelayMinus, D2D1::RectF(332.0f, 198.0f, 452.0f, 234.0f), L"-0.5초 빠르게" });
-        outControls.push_back({ kIdSubDelayPlus, D2D1::RectF(464.0f, 198.0f, 584.0f, 234.0f), L"+0.5초 느리게" });
+        outCards.push_back({ D2D1::RectF(20.0f, 218.0f, 304.0f, 408.0f), L"자막 표시 및 크기" });
+        outLabels.push_back({ D2D1::RectF(36.0f, 266.0f, 224.0f, 296.0f), L"자막 화면 표시  (S)" });
+        outControls.push_back({ kIdToggleSub, D2D1::RectF(246.0f, 270.0f, 288.0f, 292.0f), L"", ControlKind::Toggle, m_currentConfig.subtitleVisible });
 
-        outLabels.push_back({ D2D1::RectF(332.0f, 252.0f, 584.0f, 280.0f), L"자막 세로 위치" });
-        outControls.push_back({ kIdSubPosUp, D2D1::RectF(332.0f, 288.0f, 452.0f, 324.0f), L"위치 위로", ControlKind::UpArrow });
-        outControls.push_back({ kIdSubPosDown, D2D1::RectF(464.0f, 288.0f, 584.0f, 324.0f), L"위치 아래로", ControlKind::DownArrow });
+        outLabels.push_back({ D2D1::RectF(36.0f, 308.0f, 134.0f, 340.0f), L"글자 크기" });
+        outControls.push_back({ kIdSubScaleMinus, D2D1::RectF(140.0f, 308.0f, 176.0f, 340.0f), L"", ControlKind::StepperMinus });
+        outControls.push_back({ kIdSubScaleDisplay, D2D1::RectF(176.0f, 308.0f, 252.0f, 340.0f), scaleBuf, ControlKind::Display });
+        outControls.push_back({ kIdSubScalePlus, D2D1::RectF(252.0f, 308.0f, 288.0f, 340.0f), L"", ControlKind::StepperPlus });
+        outLabels.push_back({ D2D1::RectF(36.0f, 352.0f, 288.0f, 396.0f), L"배율 범위: 30% ~ 300% (10% 단위 조절)", true });
+
+        outCards.push_back({ D2D1::RectF(316.0f, 218.0f, 600.0f, 408.0f), L"싱크 및 위치 조절" });
+        outLabels.push_back({ D2D1::RectF(332.0f, 264.0f, 584.0f, 286.0f), L"자막 싱크 미세 조절" });
+        outControls.push_back({ kIdSubDelayMinus, D2D1::RectF(332.0f, 292.0f, 452.0f, 324.0f), L"-0.5초 빠르게" });
+        outControls.push_back({ kIdSubDelayPlus, D2D1::RectF(464.0f, 292.0f, 584.0f, 324.0f), L"+0.5초 느리게" });
+
+        outLabels.push_back({ D2D1::RectF(332.0f, 336.0f, 584.0f, 358.0f), L"자막 세로 위치" });
+        outControls.push_back({ kIdSubPosUp, D2D1::RectF(332.0f, 364.0f, 452.0f, 396.0f), L"위치 위로", ControlKind::UpArrow });
+        outControls.push_back({ kIdSubPosDown, D2D1::RectF(464.0f, 364.0f, 584.0f, 396.0f), L"위치 아래로", ControlKind::DownArrow });
     }
     else if (m_activeTab == 3) // 보기
     {
@@ -1560,17 +1582,22 @@ void SettingsView::DrawToTarget(ID2D1RenderTarget* rt, D2D1_SIZE_F size, bool is
 
     for (const auto& lbl : labels)
     {
-        IDWriteTextFormat* fmt = lbl.muted ? m_captionFormat.Get()
-            : (lbl.bold ? m_labelBoldFormat.Get() : ((m_activeTab == 4 && !m_showingApiGuide && lbl.rect.left > 340.0f) ? m_subTitleFormat.Get() : m_labelFormat.Get()));
-        ID2D1Brush* br = (m_activeTab == 4 && !m_showingApiGuide && lbl.rect.left > 340.0f)
-            ? m_brushes.subText.Get()
-            : (lbl.muted ? m_brushes.mutedText.Get() : m_brushes.text.Get());
+        IDWriteTextFormat* fmt = lbl.ellipsis
+            ? m_ellipsisLabelFormat.Get()
+            : (lbl.muted ? m_captionFormat.Get()
+                : (lbl.bold ? m_labelBoldFormat.Get() : ((m_activeTab == 4 && !m_showingApiGuide && lbl.rect.left > 340.0f) ? m_subTitleFormat.Get() : m_labelFormat.Get())));
+        ID2D1Brush* br = lbl.ellipsis
+            ? (lbl.muted ? m_brushes.mutedText.Get() : m_brushes.text.Get())
+            : ((m_activeTab == 4 && !m_showingApiGuide && lbl.rect.left > 340.0f)
+                ? m_brushes.subText.Get()
+                : (lbl.muted ? m_brushes.mutedText.Get() : m_brushes.text.Get()));
         rt->DrawTextW(
             lbl.text.c_str(),
             static_cast<UINT32>(lbl.text.length()),
             fmt,
             lbl.rect,
-            br);
+            br,
+            lbl.ellipsis ? D2D1_DRAW_TEXT_OPTIONS_CLIP : D2D1_DRAW_TEXT_OPTIONS_NONE);
     }
 
     if (scrollBox.active)
@@ -1738,6 +1765,13 @@ LRESULT SettingsView::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM l
     case WM_TIMER:
         if (wParam == kTimerRefreshId)
         {
+            if (m_activeTab == 2 && m_subtitleNameProvider)
+            {
+                if (m_subtitleNameProvider() != m_lastSubtitleName)
+                {
+                    InvalidateRect(hWnd, nullptr, FALSE);
+                }
+            }
             if (m_activeTab == 4 && !m_showingApiGuide)
             {
                 InvalidateRect(hWnd, nullptr, FALSE);

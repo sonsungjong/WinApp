@@ -770,6 +770,21 @@ void VideoPlayerView::HandleCommand(int commandId)
 
 void VideoPlayerView::HandleKeyDown(WPARAM key)
 {
+    const bool ctrlHeld = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    const bool shiftHeld = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+    if (ctrlHeld && key == 'O')
+    {
+        if (shiftHeld)
+        {
+            if (m_onOpenSubtitleRequested) m_onOpenSubtitleRequested();
+        }
+        else if (m_onOpenFileRequested)
+        {
+            m_onOpenFileRequested();
+        }
+        return;
+    }
+
     switch (key)
     {
     case VK_SPACE: if (m_onPlayPauseRequested) m_onPlayPauseRequested(); break;
@@ -782,7 +797,7 @@ void VideoPlayerView::HandleKeyDown(WPARAM key)
     case VK_OEM_5: if (m_onABLoopAction) m_onABLoopAction(0); break;
     case VK_F3: if (m_onPlaylistRequested) m_onPlaylistRequested(); break;
     case VK_F11: if (m_onFullscreenToggleRequested) m_onFullscreenToggleRequested(); break;
-    case 'S': if (m_onSubtitleToggle) m_onSubtitleToggle(); break;
+    case 'S': if (!ctrlHeld && m_onSubtitleToggle) m_onSubtitleToggle(); break;
     default: break;
     }
 }

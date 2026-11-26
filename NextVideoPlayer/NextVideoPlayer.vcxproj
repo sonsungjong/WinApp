@@ -219,6 +219,7 @@ if /I not "$(SkipPackagePostBuild)"=="true" powershell.exe -NoProfile -Execution
     <ClInclude Include="Models\ConfigService.h" />
     <ClInclude Include="Models\ControlBarModel.h" />
     <ClInclude Include="Models\IVideoModel.h" />
+    <ClInclude Include="Models\SubtitleNormalizer.h" />
     <ClInclude Include="Models\VideoModel.h" />
     <ClInclude Include="Presenters\ControlBarPresenter.h" />
     <ClInclude Include="Presenters\MainPresenter.h" />
@@ -252,6 +253,7 @@ if /I not "$(SkipPackagePostBuild)"=="true" powershell.exe -NoProfile -Execution
     <ClCompile Include="Models\ConfigService.cpp" />
     <ClCompile Include="Models\AppInfo.cpp" />
     <ClCompile Include="Models\ControlBarModel.cpp" />
+    <ClCompile Include="Models\SubtitleNormalizer.cpp" />
     <ClCompile Include="Models\VideoModel.cpp" />
     <ClCompile Include="App.cpp" />
     <ClCompile Include="Presenters\ControlBarPresenter.cpp" />

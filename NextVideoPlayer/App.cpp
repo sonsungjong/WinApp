@@ -125,6 +125,7 @@ try
         OutputDebugStringA(error.what());
     }
     settingsPresenter.SetApiStatusProvider([&]() { return api ? api->Status() : L"API를 초기화할 수 없습니다."; });
+    settingsPresenter.SetSubtitleNameProvider([&]() { return videoModel.GetActiveSubtitleName(); });
     settingsPresenter.SetOnApiPageRequested([&]() {
         if (api)
         {

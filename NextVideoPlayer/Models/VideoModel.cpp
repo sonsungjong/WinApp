@@ -1,10 +1,67 @@
 #include "Models/VideoModel.h"
 #include "Models/PlaybackSpeed.h"
+#include "Models/SubtitleNormalizer.h"
 #include <algorithm>
 #include <clocale>
+#include <cstring>
+#include <cwctype>
+#include <filesystem>
+#include <system_error>
 #include <mpv/client.h>
 
 #pragma comment(lib, "libmpv.lib")
+
+namespace
+{
+    struct MpvNodeGuard
+    {
+        mpv_node& node;
+        ~MpvNodeGuard() { mpv_free_node_contents(&node); }
+    };
+
+    const mpv_node* FindMapValue(const mpv_node& mapNode, const char* key)
+    {
+        if (mapNode.format != MPV_FORMAT_NODE_MAP || !mapNode.u.list)
+        {
+            return nullptr;
+        }
+        const auto* list = mapNode.u.list;
+        for (int i = 0; i < list->num; ++i)
+        {
+            if (list->keys && list->keys[i] && std::strcmp(list->keys[i], key) == 0)
+            {
+                return &list->values[i];
+            }
+        }
+        return nullptr;
+    }
+
+    const char* GetMapString(const mpv_node& mapNode, const char* key)
+    {
+        const mpv_node* val = FindMapValue(mapNode, key);
+        if (val && val->format == MPV_FORMAT_STRING && val->u.string)
+        {
+            return val->u.string;
+        }
+        return "";
+    }
+
+    bool GetMapFlag(const mpv_node& mapNode, const char* key)
+    {
+        const mpv_node* val = FindMapValue(mapNode, key);
+        return val && val->format == MPV_FORMAT_FLAG && val->u.flag != 0;
+    }
+
+    std::int64_t GetMapInt64(const mpv_node& mapNode, const char* key, std::int64_t fallback = -1)
+    {
+        const mpv_node* val = FindMapValue(mapNode, key);
+        if (val && val->format == MPV_FORMAT_INT64)
+        {
+            return val->u.int64;
+        }
+        return fallback;
+    }
+}
 
 VideoModel::~VideoModel()
 {
@@ -13,6 +70,7 @@ VideoModel::~VideoModel()
         mpv_terminate_destroy(m_mpv);
         m_mpv = nullptr;
     }
+    CleanupTempSubtitles();
 }
 
 bool VideoModel::Initialize(HWND videoHwnd)
@@ -85,6 +143,9 @@ bool VideoModel::LoadFileInternal(const std::wstring& filePath)
     ClearABLoop();
     m_subtitleDelay = 0.0;
     mpv_set_property(m_mpv, "sub-delay", MPV_FORMAT_DOUBLE, &m_subtitleDelay);
+    m_pendingSubtitles.clear();
+    CleanupTempSubtitles();
+    m_normalizedPathToTitle.clear();
 
     std::string utf8Path = ToUtf8(filePath);
     const char* cmd[] = { "loadfile", utf8Path.c_str(), "replace", nullptr };
@@ -175,6 +236,19 @@ void VideoModel::ProcessEvents()
         {
             m_mediaReady = true;
             m_loading = false;
+            if (!m_pendingSubtitles.empty())
+            {
+                auto pending = std::move(m_pendingSubtitles);
+                m_pendingSubtitles.clear();
+                for (const auto& subPath : pending)
+                {
+                    LoadSubtitleFileNow(subPath);
+                }
+            }
+            else
+            {
+                TryAutoNormalizeOrLoadSmi();
+            }
         }
         else if (event->event_id == MPV_EVENT_END_FILE)
         {
@@ -367,9 +441,190 @@ bool VideoModel::LoadSubtitleFile(const std::wstring& subFilePath)
         return false;
     }
 
-    std::string utf8Path = ToUtf8(subFilePath);
-    const char* cmd[] = { "sub-add", utf8Path.c_str(), "select", nullptr };
+    if (m_loading && !m_mediaReady)
+    {
+        m_pendingSubtitles.push_back(subFilePath);
+        return true;
+    }
+
+    return LoadSubtitleFileNow(subFilePath);
+}
+
+bool VideoModel::LoadSubtitleFileNow(const std::wstring& subFilePath)
+{
+    if (!m_mpv || !HasMedia() || subFilePath.empty())
+    {
+        return false;
+    }
+
+    const std::wstring originalTitle = std::filesystem::path(subFilePath).filename().wstring();
+    std::wstring loadPath = subFilePath;
+    if (SubtitleNormalizer::IsSmiPath(subFilePath) && SubtitleNormalizer::NeedsSmiNormalization(subFilePath))
+    {
+        const std::wstring tempPath = SubtitleNormalizer::WriteNormalizedSmiTempFile(subFilePath, ++m_subtitleTempCounter);
+        if (!tempPath.empty())
+        {
+            loadPath = tempPath;
+            m_tempSubtitleFiles.push_back(tempPath);
+            m_normalizedPathToTitle[ToLowerPath(tempPath)] = originalTitle;
+        }
+    }
+
+    const std::string utf8Path = ToUtf8(loadPath);
+    const std::string utf8Title = ToUtf8(originalTitle);
+    const char* cmd[] = {
+        "sub-add",
+        utf8Path.c_str(),
+        "select",
+        utf8Title.empty() ? nullptr : utf8Title.c_str(),
+        nullptr
+    };
     return mpv_command(m_mpv, cmd) >= 0;
+}
+
+void VideoModel::TryAutoNormalizeOrLoadSmi()
+{
+    if (!m_mpv || !HasMedia())
+    {
+        return;
+    }
+
+    mpv_node node{};
+    bool hasSelectedSub = false;
+    std::wstring externalSmiToNormalize;
+    std::int64_t externalSmiOldId = -1;
+
+    if (mpv_get_property(m_mpv, "track-list", MPV_FORMAT_NODE, &node) >= 0)
+    {
+        MpvNodeGuard guard{ node };
+        if (node.format == MPV_FORMAT_NODE_ARRAY && node.u.list)
+        {
+            for (int i = 0; i < node.u.list->num; ++i)
+            {
+                const mpv_node& track = node.u.list->values[i];
+                if (std::strcmp(GetMapString(track, "type"), "sub") != 0 || !GetMapFlag(track, "selected"))
+                {
+                    continue;
+                }
+                hasSelectedSub = true;
+                if (GetMapFlag(track, "external"))
+                {
+                    const std::wstring extPath = FromUtf8(GetMapString(track, "external-filename"));
+                    if (SubtitleNormalizer::IsSmiPath(extPath) &&
+                        m_normalizedPathToTitle.find(ToLowerPath(extPath)) == m_normalizedPathToTitle.end() &&
+                        SubtitleNormalizer::NeedsSmiNormalization(extPath))
+                    {
+                        externalSmiToNormalize = extPath;
+                        externalSmiOldId = GetMapInt64(track, "id", -1);
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    if (!externalSmiToNormalize.empty())
+    {
+        if (LoadSubtitleFileNow(externalSmiToNormalize) && externalSmiOldId >= 0)
+        {
+            const std::string idStr = std::to_string(externalSmiOldId);
+            const char* cmd[] = { "sub-remove", idStr.c_str(), nullptr };
+            mpv_command(m_mpv, cmd);
+        }
+        return;
+    }
+
+    if (!hasSelectedSub)
+    {
+        const std::wstring candidate = SubtitleNormalizer::FindMatchingSmiForVideo(m_filePath);
+        if (!candidate.empty())
+        {
+            LoadSubtitleFileNow(candidate);
+        }
+    }
+}
+
+void VideoModel::CleanupTempSubtitles()
+{
+    std::error_code ec;
+    for (const auto& tempPath : m_tempSubtitleFiles)
+    {
+        std::filesystem::remove(tempPath, ec);
+    }
+    m_tempSubtitleFiles.clear();
+}
+
+std::wstring VideoModel::GetActiveSubtitleName() const
+{
+    if (!m_mpv || !HasMedia())
+    {
+        return {};
+    }
+
+    mpv_node node{};
+    if (mpv_get_property(m_mpv, "track-list", MPV_FORMAT_NODE, &node) >= 0)
+    {
+        MpvNodeGuard guard{ node };
+        if (node.format == MPV_FORMAT_NODE_ARRAY && node.u.list)
+        {
+            for (int i = 0; i < node.u.list->num; ++i)
+            {
+                const mpv_node& track = node.u.list->values[i];
+                if (std::strcmp(GetMapString(track, "type"), "sub") != 0 || !GetMapFlag(track, "selected"))
+                {
+                    continue;
+                }
+
+                const bool isExternal = GetMapFlag(track, "external");
+                const std::wstring title = FromUtf8(GetMapString(track, "title"));
+                const std::wstring extPath = FromUtf8(GetMapString(track, "external-filename"));
+                const std::wstring lang = FromUtf8(GetMapString(track, "lang"));
+                const std::int64_t trackId = GetMapInt64(track, "id", -1);
+
+                if (isExternal)
+                {
+                    if (!extPath.empty())
+                    {
+                        const auto found = m_normalizedPathToTitle.find(ToLowerPath(extPath));
+                        if (found != m_normalizedPathToTitle.end() && !found->second.empty())
+                        {
+                            return found->second;
+                        }
+                    }
+                    if (!title.empty())
+                    {
+                        return title;
+                    }
+                    if (!extPath.empty())
+                    {
+                        return std::filesystem::path(extPath).filename().wstring();
+                    }
+                }
+                else
+                {
+                    if (!title.empty())
+                    {
+                        return lang.empty() ? (L"내장 자막: " + title) : (L"내장 자막: " + title + L" (" + lang + L")");
+                    }
+                    if (!lang.empty())
+                    {
+                        return L"내장 자막 (" + lang + L")";
+                    }
+                    if (trackId >= 0)
+                    {
+                        return L"내장 자막 #" + std::to_wstring(trackId);
+                    }
+                }
+                return {};
+            }
+        }
+    }
+
+    if (!m_pendingSubtitles.empty())
+    {
+        return std::filesystem::path(m_pendingSubtitles.back()).filename().wstring();
+    }
+    return {};
 }
 
 void VideoModel::SetSubtitleVisible(bool visible)
@@ -489,4 +744,30 @@ std::string VideoModel::ToUtf8(const std::wstring& wideStr)
         nullptr,
         nullptr);
     return utf8Str;
+}
+
+std::wstring VideoModel::FromUtf8(const char* utf8Str)
+{
+    if (!utf8Str || *utf8Str == '\0')
+    {
+        return {};
+    }
+
+    const int requiredSize = MultiByteToWideChar(CP_UTF8, 0, utf8Str, -1, nullptr, 0);
+    if (requiredSize <= 1)
+    {
+        return {};
+    }
+
+    std::wstring wideStr(static_cast<std::size_t>(requiredSize), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8Str, -1, wideStr.data(), requiredSize);
+    wideStr.pop_back();
+    return wideStr;
+}
+
+std::wstring VideoModel::ToLowerPath(const std::wstring& path)
+{
+    std::wstring normalized = std::filesystem::path(path).lexically_normal().wstring();
+    std::transform(normalized.begin(), normalized.end(), normalized.begin(), ::towlower);
+    return normalized;
 }

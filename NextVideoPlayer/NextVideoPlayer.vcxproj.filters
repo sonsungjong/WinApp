@@ -102,6 +102,9 @@
     <ClInclude Include="Models\IVideoModel.h">
       <Filter>Models</Filter>
     </ClInclude>
+    <ClInclude Include="Models\SubtitleNormalizer.h">
+      <Filter>Models</Filter>
+    </ClInclude>
     <ClInclude Include="Models\VideoModel.h">
       <Filter>Models</Filter>
     </ClInclude>
@@ -181,6 +184,9 @@
       <Filter>Models</Filter>
     </ClCompile>
     <ClCompile Include="Models\ControlBarModel.cpp">
+      <Filter>Models</Filter>
+    </ClCompile>
+    <ClCompile Include="Models\SubtitleNormalizer.cpp">
       <Filter>Models</Filter>
     </ClCompile>
     <ClCompile Include="Models\VideoModel.cpp">

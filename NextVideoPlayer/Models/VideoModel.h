@@ -2,6 +2,9 @@
 
 #include "Models/IVideoModel.h"
 #include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 struct mpv_handle;
 
@@ -50,6 +53,7 @@ public:
     void SetSubtitleScale(double scale) override;
     double GetSubtitleScale() const override;
     void AdjustSubtitlePos(int deltaPos) override;
+    std::wstring GetActiveSubtitleName() const override;
 
     bool TakeScreenshot(const std::wstring& filePath) override;
 
@@ -65,7 +69,12 @@ public:
 
 private:
     bool LoadFileInternal(const std::wstring& filePath);
+    bool LoadSubtitleFileNow(const std::wstring& subFilePath);
+    void TryAutoNormalizeOrLoadSmi();
+    void CleanupTempSubtitles();
     static std::string ToUtf8(const std::wstring& wideStr);
+    static std::wstring FromUtf8(const char* utf8Str);
+    static std::wstring ToLowerPath(const std::wstring& path);
 
     mpv_handle* m_mpv = nullptr;
     std::int64_t m_playbackEntryId = -1;
@@ -89,6 +98,11 @@ private:
     double m_subtitleDelay = 0.0;
     double m_subtitleScale = 1.0;
     int m_subtitlePos = 100;
+
+    std::vector<std::wstring> m_pendingSubtitles;
+    std::vector<std::wstring> m_tempSubtitleFiles;
+    std::unordered_map<std::wstring, std::wstring> m_normalizedPathToTitle;
+    std::uint64_t m_subtitleTempCounter = 0;
 
     std::function<void()> m_onPlaybackEnded;
 };

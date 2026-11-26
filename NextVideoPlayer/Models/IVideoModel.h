@@ -52,6 +52,7 @@ public:
     virtual void SetSubtitleScale(double scale) = 0;
     virtual double GetSubtitleScale() const = 0;
     virtual void AdjustSubtitlePos(int deltaPos) = 0;
+    virtual std::wstring GetActiveSubtitleName() const { return {}; }
 
     virtual bool TakeScreenshot(const std::wstring& filePath) = 0;
 

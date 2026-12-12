@@ -1,7 +1,12 @@
 using System;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -19,6 +24,7 @@ namespace WPFWeb.View
         private const uint MonitorDefaultToNearest = 2;
 
         private readonly MainViewModel _viewModel;
+        private readonly ObservableCollection<DownloadEntry> _downloads = new();
         private BrowserSession? _session;
         private bool _webViewReady;
         private bool _moveFocusToPage = true;
@@ -35,6 +41,7 @@ namespace WPFWeb.View
         public MainView(string? initialUrl)
         {
             InitializeComponent();
+            downloadList.ItemsSource = _downloads;
             webView.DefaultBackgroundColor = System.Drawing.Color.White;
             _viewModel = new MainViewModel(initialUrl);
             DataContext = _viewModel;
@@ -93,6 +100,7 @@ namespace WPFWeb.View
             webView.CoreWebView2.HistoryChanged += CoreWebView2_HistoryChanged;
             webView.CoreWebView2.ProcessFailed += CoreWebView2_ProcessFailed;
             webView.CoreWebView2.DocumentTitleChanged += CoreWebView2_DocumentTitleChanged;
+            webView.CoreWebView2.DownloadStarting += WebView_DownloadStarting;
             _webViewReady = true;
             _moveFocusToPage = true;
             Navigate(_viewModel.Url);
@@ -153,6 +161,55 @@ namespace WPFWeb.View
             CoreWebView2_DocumentTitleChanged(sender, EventArgs.Empty);
             if (_moveFocusToPage && browserError.Visibility != Visibility.Visible)
                 Dispatcher.BeginInvoke(FocusPage, DispatcherPriority.Input);
+        }
+
+        private void Settings_Click(object sender, RoutedEventArgs e)
+        {
+            settingsPanel.Visibility = settingsPanel.Visibility == Visibility.Visible
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+        }
+
+        private void WebView_DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+        {
+            e.Handled = true;
+            if (string.IsNullOrWhiteSpace(e.ResultFilePath))
+            {
+                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                Directory.CreateDirectory(folder);
+                e.ResultFilePath = Path.Combine(folder, "download");
+            }
+
+            var entry = new DownloadEntry(e.DownloadOperation);
+            e.DownloadOperation.BytesReceivedChanged += (_, _) => Dispatcher.BeginInvoke(entry.Refresh);
+            e.DownloadOperation.StateChanged += (_, _) => Dispatcher.BeginInvoke(entry.Refresh);
+            _downloads.Insert(0, entry);
+            downloadEmpty.Visibility = Visibility.Collapsed;
+            settingsPanel.Visibility = Visibility.Visible;
+        }
+
+        private void OpenDownload_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { DataContext: DownloadEntry entry })
+                return;
+            if (!File.Exists(entry.FilePath))
+                return;
+            Process.Start(new ProcessStartInfo(entry.FilePath) { UseShellExecute = true });
+        }
+
+        private void ShowDownload_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { DataContext: DownloadEntry entry })
+                return;
+            if (string.IsNullOrWhiteSpace(entry.FilePath))
+                return;
+            Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + entry.FilePath + "\"") { UseShellExecute = true });
+        }
+
+        private void CancelDownload_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { DataContext: DownloadEntry entry })
+                entry.Operation.Cancel();
         }
 
         private void AddressBar_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -377,6 +434,64 @@ namespace WPFWeb.View
             public Win32Rect rcMonitor;
             public Win32Rect rcWork;
             public uint dwFlags;
+        }
+
+        private sealed class DownloadEntry : INotifyPropertyChanged
+        {
+            public DownloadEntry(CoreWebView2DownloadOperation operation)
+            {
+                Operation = operation;
+                FilePath = operation.ResultFilePath ?? string.Empty;
+                Name = string.IsNullOrWhiteSpace(FilePath) ? operation.Uri : Path.GetFileName(FilePath);
+                Refresh();
+            }
+
+            public CoreWebView2DownloadOperation Operation { get; }
+            public string Name { get; }
+            public string FilePath { get; private set; }
+            public string Status { get; private set; } = string.Empty;
+            public bool CanOpen { get; private set; }
+            public bool CanShow { get; private set; }
+            public bool CanCancel { get; private set; }
+
+            public event PropertyChangedEventHandler? PropertyChanged;
+
+            public void Refresh()
+            {
+                FilePath = Operation.ResultFilePath ?? FilePath;
+                var state = Operation.State;
+                CanCancel = state == CoreWebView2DownloadState.InProgress;
+                CanOpen = state == CoreWebView2DownloadState.Completed && File.Exists(FilePath);
+                CanShow = !string.IsNullOrWhiteSpace(FilePath);
+                Status = state switch
+                {
+                    CoreWebView2DownloadState.InProgress => FormatProgress(Operation.BytesReceived, Operation.TotalBytesToReceive),
+                    CoreWebView2DownloadState.Completed => "Completed",
+                    CoreWebView2DownloadState.Interrupted => "Interrupted",
+                    _ => state.ToString()
+                };
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanOpen)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanShow)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanCancel)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
+            }
+
+            private static string FormatProgress(long received, ulong? total)
+            {
+                if (total is > 0)
+                    return FormatSize(received) + " / " + FormatSize((long)total.Value);
+                return FormatSize(received);
+            }
+
+            private static string FormatSize(long bytes)
+            {
+                if (bytes < 1024)
+                    return bytes + " B";
+                if (bytes < 1024 * 1024)
+                    return (bytes / 1024d).ToString("0.#") + " KB";
+                return (bytes / 1024d / 1024d).ToString("0.#") + " MB";
+            }
         }
     }
 }

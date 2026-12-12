@@ -12,7 +12,7 @@ $uiSchema = @(
     'CREATE TABLE `ActionText` (`Action` CHAR(72) NOT NULL, `Description` CHAR(64) LOCALIZABLE, `Template` CHAR(128) LOCALIZABLE PRIMARY KEY `Action`)'
 )
 foreach ($statement in $uiSchema) {
-    Invoke-MsiSql $statement
+    if (-not $SkipUiSchema) { Invoke-MsiSql $statement }
     $tableName = [regex]::Match($statement, 'CREATE TABLE `([^`]+)`').Groups[1].Value
     $tableColumns[$tableName] = @([regex]::Matches($statement, '`([^`]+)` (?:CHAR\(\d+\)|SHORT|LONG|OBJECT)') | ForEach-Object { '`' + $_.Groups[1].Value + '`' })
 }
@@ -27,19 +27,19 @@ function Add-UiEvent($Dialog, $Control, $Event, $Argument, $Condition = '1', $Or
     Add-MsiRow 'ControlEvent' @($Dialog, $Control, $Event, $Argument, $Condition, $Order)
 }
 function Add-UiDialog($Name, $Heading, $Description, $First, $Default, $Cancel, $Attributes = 3) {
-    Add-MsiRow 'Dialog' @($Name, 50, 50, 410, 280, $Attributes, '[ProductName] 설치', $First, $Default, $Cancel)
+    Add-MsiRow 'Dialog' @($Name, 50, 50, 410, 280, $Attributes, '[ProductName] Setup', $First, $Default, $Cancel)
     Add-UiControl $Name 'Heading' 'Text' 20 16 370 24 $null ('{\Heading}' + $Heading)
     Add-UiControl $Name 'Description' 'Text' 20 45 370 30 $null $Description
     Add-UiControl $Name 'BottomLine' 'Line' 0 237 410 1 $null $null
 }
 
-Add-UiDialog 'ScopeDlg' '설치 대상 선택' 'WPF Web Browser를 사용할 사용자를 선택하세요.' 'Scope' 'Next' 'Cancel'
+Add-UiDialog 'ScopeDlg' 'Choose who can use this app' 'Choose who will use WPF Web Browser.' 'Scope' 'Next' 'Cancel'
 Add-UiControl 'ScopeDlg' 'Scope' 'RadioButtonGroup' 24 86 360 65 'WPF_SETUP_SCOPE' $null 'Next'
-Add-MsiRow 'RadioButton' @('WPF_SETUP_SCOPE', 1, 'user', 0, 0, 350, 22, '현재 사용자만 사용', $null)
-Add-MsiRow 'RadioButton' @('WPF_SETUP_SCOPE', 2, 'machine', 0, 33, 350, 22, '이 컴퓨터의 모든 사용자가 사용', $null)
-Add-UiControl 'ScopeDlg' 'ScopeHelp' 'Text' 24 165 360 50 $null '현재 사용자: 개인 계정의 Programs 폴더에 설치합니다. 모든 사용자: Program Files에 설치하며 관리자 승인이 필요할 수 있습니다.'
-Add-UiControl 'ScopeDlg' 'Next' 'PushButton' 240 249 72 20 $null '다음 >' 'Cancel'
-Add-UiControl 'ScopeDlg' 'Cancel' 'PushButton' 322 249 72 20 $null '취소' 'Scope'
+Add-MsiRow 'RadioButton' @('WPF_SETUP_SCOPE', 1, 'user', 0, 0, 350, 22, 'Only for me', $null)
+Add-MsiRow 'RadioButton' @('WPF_SETUP_SCOPE', 2, 'machine', 0, 33, 350, 22, 'Everyone on this computer', $null)
+Add-UiControl 'ScopeDlg' 'ScopeHelp' 'Text' 24 165 360 50 $null 'Only for me installs into your Programs folder. Everyone installs into Program Files and may ask for administrator approval.'
+Add-UiControl 'ScopeDlg' 'Next' 'PushButton' 240 249 72 20 $null 'Next >' 'Cancel'
+Add-UiControl 'ScopeDlg' 'Cancel' 'PushButton' 322 249 72 20 $null 'Cancel' 'Scope'
 Add-UiEvent 'ScopeDlg' 'Next' '[ALLUSERS]' '{}' 'WPF_SETUP_SCOPE = "user"' 1
 Add-UiEvent 'ScopeDlg' 'Next' '[ALLUSERS]' '1' 'WPF_SETUP_SCOPE = "machine"' 2
 Add-UiEvent 'ScopeDlg' 'Next' '[MSIINSTALLPERUSER]' '1' 'WPF_SETUP_SCOPE = "user"' 3
@@ -47,13 +47,13 @@ Add-UiEvent 'ScopeDlg' 'Next' '[MSIINSTALLPERUSER]' '{}' 'WPF_SETUP_SCOPE = "mac
 Add-UiEvent 'ScopeDlg' 'Next' 'EndDialog' 'Return' '1' 5
 Add-UiEvent 'ScopeDlg' 'Cancel' 'EndDialog' 'Exit'
 
-Add-UiDialog 'InstallDirDlg' '설치 위치와 바로가기' '설치 폴더와 바탕화면 바로가기 생성 여부를 확인하세요.' 'PathLabel' 'Install' 'Cancel'
-Add-UiControl 'InstallDirDlg' 'PathLabel' 'Text' 24 87 360 16 $null '설치 폴더' 'Path'
+Add-UiDialog 'InstallDirDlg' 'Folder and shortcut' 'Choose the install folder and whether to add a desktop shortcut.' 'PathLabel' 'Install' 'Cancel'
+Add-UiControl 'InstallDirDlg' 'PathLabel' 'Text' 24 87 360 16 $null 'Install folder' 'Path'
 Add-UiControl 'InstallDirDlg' 'Path' 'PathEdit' 24 108 360 22 'INSTALLFOLDER' $null 'Browse'
-Add-UiControl 'InstallDirDlg' 'Browse' 'PushButton' 302 137 82 20 $null '찾아보기...' 'Desktop'
-Add-UiControl 'InstallDirDlg' 'Desktop' 'CheckBox' 24 175 360 20 'WPF_CREATE_DESKTOP' '바탕화면에 바로가기 만들기' 'Install'
-Add-UiControl 'InstallDirDlg' 'Install' 'PushButton' 240 249 72 20 $null '설치' 'Cancel'
-Add-UiControl 'InstallDirDlg' 'Cancel' 'PushButton' 322 249 72 20 $null '취소' 'PathLabel'
+Add-UiControl 'InstallDirDlg' 'Browse' 'PushButton' 302 137 82 20 $null 'Browse...' 'Desktop'
+Add-UiControl 'InstallDirDlg' 'Desktop' 'CheckBox' 24 175 360 20 'WPF_CREATE_DESKTOP' 'Create a desktop shortcut' 'Install'
+Add-UiControl 'InstallDirDlg' 'Install' 'PushButton' 240 249 72 20 $null 'Install' 'Cancel'
+Add-UiControl 'InstallDirDlg' 'Cancel' 'PushButton' 322 249 72 20 $null 'Cancel' 'PathLabel'
 Add-UiEvent 'InstallDirDlg' 'Browse' '[WPF_OLD_INSTALLFOLDER]' '[INSTALLFOLDER]'
 Add-UiEvent 'InstallDirDlg' 'Browse' 'SpawnDialog' 'BrowseDlg' '1' 2
 Add-UiEvent 'InstallDirDlg' 'Install' 'SetTargetPath' 'INSTALLFOLDER'
@@ -62,13 +62,13 @@ Add-UiEvent 'InstallDirDlg' 'Install' '[WPF_CREATE_DESKTOP]' '0' 'NOT WPF_CREATE
 Add-UiEvent 'InstallDirDlg' 'Install' 'EndDialog' 'Return' '1' 4
 Add-UiEvent 'InstallDirDlg' 'Cancel' 'EndDialog' 'Exit'
 
-Add-MsiRow 'Dialog' @('BrowseDlg', 50, 50, 410, 310, 3, '설치 폴더 선택', 'Path', 'OK', 'Cancel')
+Add-MsiRow 'Dialog' @('BrowseDlg', 50, 50, 410, 310, 3, 'Choose install folder', 'Path', 'OK', 'Cancel')
 Add-UiControl 'BrowseDlg' 'Combo' 'DirectoryCombo' 20 18 285 20 'INSTALLFOLDER' $null 'Up'
-Add-UiControl 'BrowseDlg' 'Up' 'PushButton' 316 18 74 20 $null '상위 폴더' 'List'
-Add-UiControl 'BrowseDlg' 'List' 'DirectoryList' 20 48 370 178 'INSTALLFOLDER' '폴더 목록' 'Path'
+Add-UiControl 'BrowseDlg' 'Up' 'PushButton' 316 18 74 20 $null 'Up one level' 'List'
+Add-UiControl 'BrowseDlg' 'List' 'DirectoryList' 20 48 370 178 'INSTALLFOLDER' 'Folder list' 'Path'
 Add-UiControl 'BrowseDlg' 'Path' 'PathEdit' 20 238 370 22 'INSTALLFOLDER' $null 'OK'
-Add-UiControl 'BrowseDlg' 'OK' 'PushButton' 232 278 74 20 $null '확인' 'Cancel'
-Add-UiControl 'BrowseDlg' 'Cancel' 'PushButton' 316 278 74 20 $null '취소' 'Combo'
+Add-UiControl 'BrowseDlg' 'OK' 'PushButton' 232 278 74 20 $null 'OK' 'Cancel'
+Add-UiControl 'BrowseDlg' 'Cancel' 'PushButton' 316 278 74 20 $null 'Cancel' 'Combo'
 Add-UiEvent 'BrowseDlg' 'Up' 'DirectoryListUp' '0'
 Add-UiEvent 'BrowseDlg' 'OK' 'SetTargetPath' 'INSTALLFOLDER'
 Add-UiEvent 'BrowseDlg' 'OK' 'EndDialog' 'Return' '1' 2
@@ -76,10 +76,10 @@ Add-UiEvent 'BrowseDlg' 'Cancel' '[INSTALLFOLDER]' '[WPF_OLD_INSTALLFOLDER]'
 Add-UiEvent 'BrowseDlg' 'Cancel' 'SetTargetPath' 'INSTALLFOLDER' '1' 2
 Add-UiEvent 'BrowseDlg' 'Cancel' 'EndDialog' 'Return' '1' 3
 
-Add-UiDialog 'MaintenanceDlg' '설치 관리' '이미 설치된 WPF Web Browser를 복구하거나 제거할 수 있습니다.' 'Repair' 'Repair' 'Cancel'
-Add-UiControl 'MaintenanceDlg' 'Repair' 'PushButton' 24 100 170 28 $null '복구' 'Remove'
-Add-UiControl 'MaintenanceDlg' 'Remove' 'PushButton' 216 100 170 28 $null '제거' 'Cancel'
-Add-UiControl 'MaintenanceDlg' 'Cancel' 'PushButton' 322 249 72 20 $null '취소' 'Repair'
+Add-UiDialog 'MaintenanceDlg' 'Change installation' 'Repair or remove the installed WPF Web Browser.' 'Repair' 'Repair' 'Cancel'
+Add-UiControl 'MaintenanceDlg' 'Repair' 'PushButton' 24 100 170 28 $null 'Repair' 'Remove'
+Add-UiControl 'MaintenanceDlg' 'Remove' 'PushButton' 216 100 170 28 $null 'Remove' 'Cancel'
+Add-UiControl 'MaintenanceDlg' 'Cancel' 'PushButton' 322 249 72 20 $null 'Cancel' 'Repair'
 Add-UiEvent 'MaintenanceDlg' 'Repair' '[REINSTALL]' 'ALL'
 Add-UiEvent 'MaintenanceDlg' 'Repair' '[REINSTALLMODE]' 'omus' '1' 2
 Add-UiEvent 'MaintenanceDlg' 'Repair' 'EndDialog' 'Return' '1' 3
@@ -87,31 +87,31 @@ Add-UiEvent 'MaintenanceDlg' 'Remove' '[REMOVE]' 'ALL'
 Add-UiEvent 'MaintenanceDlg' 'Remove' 'EndDialog' 'Return' '1' 2
 Add-UiEvent 'MaintenanceDlg' 'Cancel' 'EndDialog' 'Exit'
 
-Add-UiDialog 'ProgressDlg' '설치 작업 중' '작업이 끝날 때까지 잠시 기다려 주세요.' 'Cancel' 'Cancel' 'Cancel' 1
-Add-UiControl 'ProgressDlg' 'Action' 'Text' 24 104 360 30 $null '파일을 준비하고 있습니다.'
+Add-UiDialog 'ProgressDlg' 'Installing' 'Please wait until the operation finishes.' 'Cancel' 'Cancel' 'Cancel' 1
+Add-UiControl 'ProgressDlg' 'Action' 'Text' 24 104 360 30 $null 'Preparing files.'
 Add-UiControl 'ProgressDlg' 'Progress' 'ProgressBar' 24 145 360 18 $null $null
-Add-UiControl 'ProgressDlg' 'Cancel' 'PushButton' 322 249 72 20 $null '취소' 'Cancel'
+Add-UiControl 'ProgressDlg' 'Cancel' 'PushButton' 322 249 72 20 $null 'Cancel' 'Cancel'
 Add-UiEvent 'ProgressDlg' 'Cancel' 'SpawnDialog' 'CancelDlg'
 Add-MsiRow 'EventMapping' @('ProgressDlg', 'Progress', 'SetProgress', 'Progress')
 Add-MsiRow 'EventMapping' @('ProgressDlg', 'Action', 'ActionText', 'Text')
 Add-MsiRow 'EventMapping' @('ProgressDlg', 'Cancel', 'Cancel', 'Enabled')
-Add-MsiRow 'Dialog' @('CancelDlg', 50, 50, 300, 120, 3, '설치 취소', 'No', 'No', 'No')
-Add-UiControl 'CancelDlg' 'Message' 'Text' 20 20 260 34 $null '진행 중인 설치 작업을 취소하시겠습니까?'
-Add-UiControl 'CancelDlg' 'Yes' 'PushButton' 120 82 72 20 $null '예' 'No'
-Add-UiControl 'CancelDlg' 'No' 'PushButton' 204 82 72 20 $null '아니요' 'Yes'
+Add-MsiRow 'Dialog' @('CancelDlg', 50, 50, 300, 120, 3, 'Cancel setup', 'No', 'No', 'No')
+Add-UiControl 'CancelDlg' 'Message' 'Text' 20 20 260 34 $null 'Cancel the installation in progress?'
+Add-UiControl 'CancelDlg' 'Yes' 'PushButton' 120 82 72 20 $null 'Yes' 'No'
+Add-UiControl 'CancelDlg' 'No' 'PushButton' 204 82 72 20 $null 'No' 'Yes'
 Add-UiEvent 'CancelDlg' 'Yes' 'EndDialog' 'Exit'
 Add-UiEvent 'CancelDlg' 'No' 'EndDialog' 'Return'
 
 foreach ($ending in @(
-    @('ExitDlg', '작업 완료', '요청한 설치 작업이 완료되었습니다.', -1),
-    @('CancelledDlg', '설치 취소', '설치 작업이 취소되었습니다.', -2),
-    @('FatalErrorDlg', '설치 실패', '오류로 인해 설치를 완료하지 못했습니다. 표시된 오류와 설치 로그를 확인해 주세요.', -3)
+    @('ExitDlg', 'Finished', 'The requested operation finished.', -1),
+    @('CancelledDlg', 'Cancelled', 'The installation was cancelled.', -2),
+    @('FatalErrorDlg', 'Setup failed', 'Setup could not finish because of an error. Check the message and the install log.', -3)
 )) {
     Add-UiDialog $ending[0] $ending[1] $ending[2] 'Finish' 'Finish' 'Finish'
-    Add-UiControl $ending[0] 'Finish' 'PushButton' 322 249 72 20 $null '닫기' 'Finish'
+    Add-UiControl $ending[0] 'Finish' 'PushButton' 322 249 72 20 $null 'Close' 'Finish'
     Add-UiEvent $ending[0] 'Finish' 'EndDialog' 'Return'
-    Add-MsiRow 'InstallUISequence' @($ending[0], 'UILevel = 5', [int]$ending[3])
+    if (-not $SkipUiSchema) { Add-MsiRow 'InstallUISequence' @($ending[0], 'UILevel = 5', [int]$ending[3]) }
 }
 foreach ($action in @('InstallFiles', 'CreateShortcuts', 'WriteRegistryValues', 'RemoveFiles', 'RemoveShortcuts', 'RemoveRegistryValues', 'RegisterProduct', 'PublishProduct', 'InstallFinalize')) {
-    Add-MsiRow 'ActionText' @($action, '설치 구성 요소를 적용하고 있습니다.', $null)
+    Add-MsiRow 'ActionText' @($action, 'Applying setup components.', $null)
 }

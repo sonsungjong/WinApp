@@ -95,18 +95,58 @@
                     <Button Grid.Column="4" Content="Go"
                             Width="50" Height="35" Margin="5,0"
                             Command="{Binding NavigateCommand}"/>
-                    <Button Grid.Column="5" Content="🏠"
+                    <Button Grid.Column="5" Content="⚙"
                             Width="35" Height="35" Margin="5,0"
-                            Command="{Binding HomeCommand}"/>
+                            ToolTip="Settings"
+                            Click="Settings_Click"/>
                 </Grid>
             </Border>
 
-            <!-- Source is assigned in code after the environment exists. -->
-            <wv2:WebView2 x:Name="webView" Grid.Row="2"/>
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
-            <Border x:Name="browserError" Grid.Row="2" Background="White" Visibility="Collapsed" Padding="24">
-                <TextBlock x:Name="browserErrorText" TextWrapping="Wrap" FontSize="14"/>
-            </Border>
+                <!-- Source is assigned in code after the environment exists. -->
+                <wv2:WebView2 x:Name="webView" Grid.Column="0"/>
+
+                <Border x:Name="browserError" Grid.Column="0" Background="White" Visibility="Collapsed" Padding="24">
+                    <TextBlock x:Name="browserErrorText" TextWrapping="Wrap" FontSize="14"/>
+                </Border>
+
+                <Border x:Name="settingsPanel" Grid.Column="1" Width="320" Background="#F7F7F7"
+                        BorderBrush="#DDDDDD" BorderThickness="1,0,0,0" Visibility="Collapsed">
+                    <DockPanel Margin="12">
+                        <Button DockPanel.Dock="Top" Content="Go to homepage" Height="32" Margin="0,0,0,16"
+                                Command="{Binding HomeCommand}"/>
+                        <TextBlock DockPanel.Dock="Top" Text="Downloads" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="downloadEmpty" DockPanel.Dock="Top" Text="No downloads yet." Foreground="#666666" Margin="0,0,0,8"/>
+                        <ListBox x:Name="downloadList" BorderThickness="0" Background="Transparent"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,4">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                                        <DockPanel Grid.Row="1" Margin="0,4,0,0">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Content="Open" Margin="4,0,0,0" Padding="8,2" Click="OpenDownload_Click" IsEnabled="{Binding CanOpen}"/>
+                                                <Button Content="Folder" Margin="4,0,0,0" Padding="8,2" Click="ShowDownload_Click" IsEnabled="{Binding CanShow}"/>
+                                                <Button Content="Cancel" Margin="4,0,0,0" Padding="8,2" Click="CancelDownload_Click" IsEnabled="{Binding CanCancel}"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+            </Grid>
         </Grid>
     </Border>
 </Window>

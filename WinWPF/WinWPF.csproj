@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platform Condition="'$(Platform)'=='' or '$(Platform)'=='AnyCPU'">x64</Platform>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <NativeLibrary>$(MSBuildProjectDirectory)\..\WinDXDLL\bin\x64\$(Configuration)\WinDXDLL.dll</NativeLibrary>
+    <OutputPath>bin\x64\$(Configuration)\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms"/><Using Remove="System.Drawing"/>
+    <ProjectReference Include="..\WinDXDLL\WinDXDLL.vcxproj" Condition="'$(MSBuildRuntimeType)'!='Core'" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    <None Include="$(NativeLibrary)" Link="WinDXDLL.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

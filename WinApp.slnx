@@ -19,4 +19,10 @@
   </Project>
   <Project Path="WPFD2D/WPFD2D.csproj" Id="56922f45-80a6-4010-a509-57b361dcac71" />
   <Project Path="WPFWeb/WPFWeb.csproj" />
+  <Project Path="WinDXDLL/WinDXDLL.vcxproj" Id="c9cced36-adbf-464f-9d91-9501fd89787e">
+    <Platform Solution="*|*" Project="x64" />
+  </Project>
+  <Project Path="WinWPF/WinWPF.csproj" Id="fdc8633e-f6c2-4bbd-956e-c82272f352b1">
+    <Platform Solution="*|*" Project="x64" />
+  </Project>
 </Solution>

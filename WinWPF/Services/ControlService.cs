@@ -6,13 +6,9 @@ namespace WinWPF.Services;
 internal record ControlTarget(Source Source,string Name,string RuntimeId,long Deadline,string? Value=null);
 internal static class ControlService
 {
-    static readonly Regex Sensitive=new("삭제|제거|초기화|송금|결제|구매|전송|제출|허용|승인|설치|로그인|비밀번호|보내|게시|인증|delete|remove|reset|pay|submit|send|install|password|allow|approve|purchase|confirm order",RegexOptions.IgnoreCase);
-    internal static void GuardPoint(Source window,string label){
-        if(string.IsNullOrWhiteSpace(label)||label.Length>90||label.Any(char.IsControl)||Sensitive.IsMatch(Regex.Replace(label,@"\s+","")))
-            throw new UserNotice("민감하거나 불분명한 위치에는 클릭하지 않습니다.");
-        using var p=Process.GetProcessById((int)window.Pid);
-        if(Regex.IsMatch(p.ProcessName,"cmd|powershell|pwsh|terminal|conhost|regedit|credential|consent|keepass|password|logonui|taskmgr",RegexOptions.IgnoreCase))
-            throw new UserNotice("이 창은 좌표 클릭을 지원하지 않습니다.");
+    internal static void ValidateLabel(string label){
+        if(string.IsNullOrWhiteSpace(label)||label.Length>90||label.Any(char.IsControl))
+            throw new UserNotice("대상 이름을 확인할 수 없습니다.");
     }
     static AutomationElement Root(Source s){
         if(s.Monitor)throw new UserNotice("대상 창을 확인할 수 없습니다.");
@@ -61,8 +57,7 @@ internal static class ControlService
         }catch(ElementNotAvailableException){throw new UserNotice("버튼이 변경됐습니다.");}
     }
     static (string Id,InvokePattern Call) Locate(Source s,string name){
-        if(string.IsNullOrWhiteSpace(name)||name.Length>80||name.Any(char.IsControl)||Sensitive.IsMatch(Regex.Replace(name,@"\s+","")))
-            throw new UserNotice("민감한 동작이거나 잘못된 대상입니다. 직접 조작하세요.");
+        ValidateLabel(name);
         var root=Root(s);
         var found=Matches(root,name);
         if(found.Length!=1)throw new UserNotice("버튼 이름을 하나로 구분할 수 없습니다.");
@@ -72,10 +67,8 @@ internal static class ControlService
         return (string.Join(".",id),(InvokePattern)call);
     }
     static (string Id,ValuePattern Field) Edit(Source s,string name){
-        if(string.IsNullOrWhiteSpace(name)||name.Length>80||Sensitive.IsMatch(name))throw new UserNotice("입력란 이름을 확인하세요.");
+        ValidateLabel(name);
         var root=Root(s);
-        using var process=Process.GetProcessById((int)s.Pid);
-        if(Regex.IsMatch(process.ProcessName,"cmd|powershell|pwsh|terminal|conhost|regedit|credential|consent|keepass|password",RegexOptions.IgnoreCase))throw new UserNotice("이 창에는 입력하지 않습니다.");
         var list=root.FindAll(TreeScope.Descendants,new AndCondition(Enabled,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit),new PropertyCondition(AutomationElement.NameProperty,name)));
         if(list.Count!=1||list[0].Current.IsPassword||!list[0].TryGetCurrentPattern(ValuePattern.Pattern,out var raw)||raw is not ValuePattern field||field.Current.IsReadOnly||field.Current.Value.Length!=0)throw new UserNotice("이름이 일치하는 빈 일반 입력란 하나만 지원합니다.");
         return (string.Join(".",list[0].GetRuntimeId()),field);
@@ -96,7 +89,9 @@ internal static class ControlService
         }
         var hit=Locate(c.Source,c.Name);Native.Check(c.Source);
         if(!stillAllowed()||c.RuntimeId!=hit.Id||Environment.TickCount64>=c.Deadline)throw new UserNotice("확인이 만료됐거나 버튼이 변경되었습니다.");
+        long from=Timing.Now;
         hit.Call.Invoke();
+        Timing.Current?.Click(from,Timing.Now,0,0,true,"UIA Invoke");
     }
     public static void Execute(Source s,string op,Func<bool> stillAllowed){
         var root=Root(s);

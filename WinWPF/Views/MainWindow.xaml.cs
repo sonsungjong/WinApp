@@ -8,6 +8,7 @@ public partial class MainWindow:Window
 {
     readonly MainViewModel vm;
     bool docked=true,registered;
+    Point? expandedPosition;
     Window? layer;
     readonly DispatcherTimer expire=new(){Interval=TimeSpan.FromSeconds(5)};
     [DllImport("user32.dll")] static extern bool RegisterHotKey(nint h,int id,uint mod,uint key);
@@ -17,7 +18,9 @@ public partial class MainWindow:Window
     [DllImport("user32.dll")] static extern bool SetWindowPos(nint h,nint order,int x,int y,int width,int height,uint flags);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int n);
     internal MainWindow(MainViewModel viewModel,bool test=false){
-        InitializeComponent();DataContext=vm=viewModel;
+        InitializeComponent();vm=viewModel;
+        vm.PropertyChanged+=PanelModeChanged;
+        DataContext=vm;
         MaxHeight=SystemParameters.WorkArea.Height-22;
         SizeChanged+=(_,_)=>Dock();
         SourceInitialized+=(_,_)=>{
@@ -36,7 +39,7 @@ public partial class MainWindow:Window
         if(!test)EnableTray();
         Closing+=(_,e)=>{
             if(e.Cancel)return;
-            SystemEvents.SessionSwitch-=Lock;vm.Overlay-=Draw;HideDrawing();
+            SystemEvents.SessionSwitch-=Lock;vm.Overlay-=Draw;vm.PropertyChanged-=PanelModeChanged;HideDrawing();
             if(registered)UnregisterHotKey(new WindowInteropHelper(this).Handle,14);
             vm.Dispose();
         };
@@ -48,6 +51,17 @@ public partial class MainWindow:Window
     nint Hook(nint hwnd,int msg,nint key,nint data,ref bool handled){
         if(msg==0x312&&key==14){vm.End("단축키로 공유를 중지했습니다.");handled=true;}
         return 0;
+    }
+    void PanelModeChanged(object? sender,System.ComponentModel.PropertyChangedEventArgs e){
+        if(e.PropertyName!=nameof(MainViewModel.IsCompact))return;
+        Width=vm.IsCompact?316:396;
+        if(vm.IsCompact){
+            expandedPosition=docked?null:new Point(Left,Top);
+        }else if(expandedPosition is Point location){
+            docked=false;Left=location.X;Top=location.Y;return;
+        }
+        // SizeChanged re-anchors the panel as the answer or layout changes.
+        docked=true;Dock();
     }
     void Dock(){
         if(!docked)return;

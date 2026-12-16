@@ -5,3 +5,7 @@ obj/
 .voice/
 Voice/models/
 Voice/__pycache__/
+
+.tts/
+/Voice/download_qwen.py
+/Voice/requirements-tts.txt

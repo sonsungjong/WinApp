@@ -14,8 +14,20 @@ internal static partial class Native
     [DllImport(Dll,ExactSpelling=true,CharSet=CharSet.Unicode)]
     internal static extern int WD_Icon(string name,out MouseTarget target);
     [DllImport(Dll)] internal static extern int WD_Point(nint root,uint pid,int x,int y,out MouseTarget hit);
-    [DllImport(Dll,ExactSpelling=true,CharSet=CharSet.Unicode)]
-    internal static extern int WD_Click(in MouseTarget expected,int count,string? iconName,Permission valid);
+    [DllImport(Dll,EntryPoint="WD_Click",ExactSpelling=true,CharSet=CharSet.Unicode)]
+    static extern int ClickNative(in MouseTarget expected,int count,string? iconName,Permission valid);
+    [DllImport(Dll)] static extern void WD_ClickTiming(out long start,out long end);
+    internal static int WD_Click(in MouseTarget expected,int count,string? iconName,Permission valid){
+        var trace=Timing.Current;
+        long from=Timing.Now;
+        int result=ClickNative(expected,count,iconName,valid);
+        if(trace!=null){
+            long to=Timing.Now,apiStart=0,apiEnd=0;
+            try{WD_ClickTiming(out apiStart,out apiEnd);}catch(EntryPointNotFoundException){}
+            trace.Click(from,to,apiStart,apiEnd,result!=0,count==1?"DLL 클릭 검사":"DLL 더블클릭 검사");
+        }
+        return result;
+    }
     [DllImport(Dll)] internal static extern int WD_Raise(nint hwnd,uint pid);
     [DllImport("user32.dll")] internal static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);

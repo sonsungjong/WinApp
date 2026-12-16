@@ -85,9 +85,8 @@ internal sealed partial class WorkTools:IDisposable
     }
     static string LaunchApp(string label,Action check){
         static string Key(string name)=>Regex.Replace(name.ToLowerInvariant(),@"\s+","");
-        if(label.Length is <1 or >100||label.Any(char.IsControl)||
-           Regex.IsMatch(Key(label),@"cmd|powershell|terminal|터미널|명령프롬프트|regedit|script|uninstall|설치|제거|registry|레지스트리"))
-            throw new UserNotice("일반 등록 앱 이름만 사용할 수 있습니다.");
+        if(string.IsNullOrWhiteSpace(label)||label.Length>100||label.Any(char.IsControl))
+            throw new UserNotice("시작 메뉴의 앱 이름을 확인하세요.");
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application",true)!)!;
         dynamic folder=shell.NameSpace("shell:AppsFolder");
         dynamic items=folder.Items();

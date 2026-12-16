@@ -82,6 +82,7 @@ int WINAPI WD_Point(HWND root,DWORD pid,int x,int y,MouseTarget* result){
     return 1;
 }
 int WINAPI WD_Click(const MouseTarget* expected,int count,const WCHAR* iconName,Permission valid){
+    PointerView::sendStart.QuadPart=PointerView::sendEnd.QuadPart=0;
     if(!expected) return 0;
     MouseTarget now{};
     const auto pt=expected->point;
@@ -91,6 +92,10 @@ int WINAPI WD_Click(const MouseTarget* expected,int count,const WCHAR* iconName,
     if(now.window!=expected->window || now.pid!=expected->pid ||
        !EqualRect(&now.bounds,&expected->bounds) || now.point.x!=pt.x || now.point.y!=pt.y) return 0;
     return valid && valid() && PointerPresenter::Click({now.window,now.pid,now.bounds,pt},count,valid);
+}
+void WINAPI WD_ClickTiming(int64_t* start,int64_t* end){
+    if(start) *start=PointerView::sendStart.QuadPart;
+    if(end) *end=PointerView::sendEnd.QuadPart;
 }
 int WINAPI WD_Raise(HWND hwnd,DWORD pid) {
     DWORD owner{};

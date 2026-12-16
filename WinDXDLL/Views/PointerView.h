@@ -2,6 +2,7 @@
 #include "../Models/PointerModel.h"
 
 struct PointerView {
+    inline static thread_local LARGE_INTEGER sendStart{},sendEnd{};
     static bool Idle() noexcept {
         // No hooks, keyboard contents or logging. Check only the current held state.
         for(int k=1;k<255;k++) if(GetAsyncKeyState(k)&0x8000) return false;
@@ -27,7 +28,9 @@ struct PointerView {
         const UINT size=1u+static_cast<UINT>(2*count);
         const auto stamp=GetTickCount();
         for(UINT i=0;i<size;i++)mouse[i].mi.time=stamp;
+        QueryPerformanceCounter(&sendStart);
         const UINT sent=SendInput(size,mouse,sizeof(INPUT));
+        QueryPerformanceCounter(&sendEnd);
         if(sent==size)NoteBatch(stamp);
         if(sent==2||sent==4)SendInput(1,mouse+2,sizeof(INPUT));
         return sent==size;

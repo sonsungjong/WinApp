@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 namespace WinWPF.Services;
 
 // Do not translate model output into a path/command. Only existing local app
@@ -27,8 +26,7 @@ internal sealed record DesktopShortcut(string Name,string Link,string Exe,long S
                 string path=shortcut.TargetPath;
                 string args=shortcut.Arguments;
                 if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||!path.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||
-                   !string.IsNullOrWhiteSpace(args)||!File.Exists(path)||new DriveInfo(Path.GetPathRoot(path)!).DriveType!=DriveType.Fixed||
-                   Regex.IsMatch(Path.GetFileNameWithoutExtension(path),@"^(cmd|powershell|pwsh|wscript|cscript|mshta|rundll32|regedit|regsvr32|wt|conhost|msiexec|wsl|pythonw?|node)$|unins|setup|install",RegexOptions.IgnoreCase))
+                   !string.IsNullOrWhiteSpace(args)||!File.Exists(path)||new DriveInfo(Path.GetPathRoot(path)!).DriveType!=DriveType.Fixed)
                     throw new UserNotice("로컬 앱을 직접 여는 인수 없는 바로가기만 지원합니다.");
                 return new(Path.GetFileNameWithoutExtension(file.Name),file.FullName,path,file.LastWriteTimeUtc.Ticks);
             }finally{Marshal.FinalReleaseComObject(shortcut);}

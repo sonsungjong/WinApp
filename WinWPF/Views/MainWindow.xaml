@@ -3,6 +3,11 @@
  Topmost="True" ShowActivated="False" WindowStartupLocation="Manual" FontFamily="Malgun Gothic" FontSize="13" Foreground="#F2F5FA" UseLayoutRounding="True">
  <Window.Resources>
   <BooleanToVisibilityConverter x:Key="visible"/>
+  <Style x:Key="fullOnly" TargetType="FrameworkElement">
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding IsCompact}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+   </Style.Triggers>
+  </Style>
   <Style TargetType="Button">
    <Setter Property="Background" Value="#303747"/><Setter Property="Foreground" Value="#E7EBF6"/>
    <Setter Property="Padding" Value="12,8"/><Setter Property="Cursor" Value="Hand"/>
@@ -17,36 +22,92 @@
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="modeButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Content" Value="−  최소화"/>
+   <Setter Property="AutomationProperties.Name" Value="작은 패널로 최소화"/>
+   <Setter Property="ToolTip" Value="답변과 입력창만 작게 표시"/>
+   <Setter Property="Padding" Value="7,3"/>
+   <Setter Property="Foreground" Value="#A9F7DC"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding IsCompact}" Value="True">
+     <Setter Property="Content" Value="복원 · 설정"/>
+     <Setter Property="AutomationProperties.Name" Value="전체 패널 및 공유 설정 복원"/>
+     <Setter Property="ToolTip" Value="설정과 화면공유 버튼으로 돌아가기"/>
+     <Setter Property="FontSize" Value="12"/>
+     <Setter Property="Padding" Value="6,2"/>
+    </DataTrigger>
+   </Style.Triggers>
+  </Style>
  </Window.Resources>
- <Border BorderThickness="1" BorderBrush="#485267" CornerRadius="18" Background="#FA151B26" Padding="17,13,17,15">
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-   <StackPanel>
-    <DockPanel LastChildFill="True" Background="Transparent" MouseLeftButtonDown="MovePanel">
-     <Button DockPanel.Dock="Right" Command="{Binding Bigger}" Content="가+" Padding="6,3" Margin="3,0" ToolTip="글자 확대"/>
-     <Button DockPanel.Dock="Right" Command="{Binding Smaller}" Content="가−" Padding="6,3" ToolTip="글자 축소"/>
-     <Button DockPanel.Dock="Right" Content="×" Click="ExitPanel" FontSize="18" Padding="9,2" ToolTip="공유를 중지하고 트레이로"/>
-     <TextBlock DockPanel.Dock="Right" Text="{Binding State}" VerticalAlignment="Center" Margin="8,0,12,0" Foreground="#83E8CD"/>
-     <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Width="8" Height="8" Margin="0,0,8,0" Fill="#82DFC9"/>
-      <TextBlock FontWeight="Bold" FontSize="14" Text="OpenClaw"/><TextBlock Margin="9,0,0,0" Foreground="#B1BCD2" Text="화면 제어"/>
-     </StackPanel>
-    </DockPanel>
-    <Border Background="#232C3C" CornerRadius="12" Margin="0,13,0,12" Padding="14">
+ <Border BorderThickness="1" BorderBrush="#485267" Background="#FA151B26">
+  <Border.Style>
+   <Style TargetType="Border">
+    <Setter Property="Padding" Value="17,13,17,15"/><Setter Property="CornerRadius" Value="18"/>
+    <Style.Triggers>
+     <DataTrigger Binding="{Binding IsCompact}" Value="True">
+      <Setter Property="Padding" Value="6,4,6,6"/><Setter Property="CornerRadius" Value="12"/>
+     </DataTrigger>
+    </Style.Triggers>
+   </Style>
+  </Border.Style>
+  <DockPanel>
+   <DockPanel DockPanel.Dock="Top" Background="Transparent" MouseLeftButtonDown="MovePanel">
+    <Button DockPanel.Dock="Right" Content="×" Click="ExitPanel" FontSize="17" Padding="7,0" Margin="4,0,0,0" MinHeight="24"
+            ToolTip="공유를 중지하고 트레이로" AutomationProperties.Name="공유를 중지하고 트레이로"/>
+    <Button x:Name="ModeButton" DockPanel.Dock="Right" Command="{Binding ToggleCompactCommand}" Style="{StaticResource modeButton}"/>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Style="{StaticResource fullOnly}">
+     <Button Command="{Binding Smaller}" Content="가−" Padding="6,3" ToolTip="글자 축소"/>
+     <Button Command="{Binding Bigger}" Content="가+" Padding="6,3" Margin="3,0,6,0" ToolTip="글자 확대"/>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Right" Visibility="{Binding IsCompact,Converter={StaticResource visible}}">
+     <Button x:Name="CompactStop" Command="{Binding StopCommand}" Content="공유 중지" Visibility="{Binding Active,Converter={StaticResource visible}}"
+             Padding="6,2" Margin="0,0,5,0" MinHeight="24" FontSize="12" Foreground="#491B25" Background="#FFBBC0"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <TextBlock Style="{StaticResource fullOnly}" FontWeight="Bold" FontSize="14" Text="OpenClaw" Margin="0,0,12,0"/>
+     <Ellipse Width="7" Height="7" Margin="2,0,6,0" Fill="#82DFC9" Visibility="{Binding Active,Converter={StaticResource visible}}"/>
+     <TextBlock Text="{Binding State}" VerticalAlignment="Center" Foreground="#83E8CD" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+   </DockPanel>
+   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+    <Border Background="#232C3C">
+     <Border.Style>
+      <Style TargetType="Border">
+       <Setter Property="Margin" Value="0,13,0,12"/><Setter Property="Padding" Value="14"/><Setter Property="CornerRadius" Value="12"/>
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding IsCompact}" Value="True">
+         <Setter Property="Margin" Value="0,4"/><Setter Property="Padding" Value="6,3"/><Setter Property="CornerRadius" Value="7"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
+     </Border.Style>
      <StackPanel>
-      <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto"><TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="{Binding AnswerSize}"/></ScrollViewer>
+      <ScrollViewer x:Name="Answer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <ScrollViewer.Style>
+        <Style TargetType="ScrollViewer">
+         <Setter Property="MaxHeight" Value="320"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding IsCompact}" Value="True"><Setter Property="MaxHeight" Value="112"/></DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </ScrollViewer.Style>
+       <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="{Binding AnswerSize}"/>
+      </ScrollViewer>
       <Image Source="{Binding Diagram}" Stretch="Uniform" MaxHeight="185" HorizontalAlignment="Center">
-       <Image.Style><Style TargetType="Image"><Setter Property="Margin" Value="0,10,0,0"/><Style.Triggers><DataTrigger Binding="{Binding Diagram}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Image.Style>
+       <Image.Style><Style TargetType="Image" BasedOn="{StaticResource fullOnly}"><Setter Property="Margin" Value="0,10,0,0"/><Style.Triggers><DataTrigger Binding="{Binding Diagram}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Image.Style>
       </Image>
      </StackPanel>
     </Border>
+    <StackPanel x:Name="ShareSettings" Style="{StaticResource fullOnly}">
     <TextBlock Text="바탕 화면 전체 · 연결된 모든 모니터" FontWeight="Bold"/>
     <TextBlock Text="{Binding Summary}" Foreground="#A0B0C9" Margin="0,8" FontSize="12" TextWrapping="Wrap"/>
     <Expander Header="화면 미리보기" Foreground="#C8D1E3" Visibility="{Binding Active,Converter={StaticResource visible}}" Margin="0,0,0,9">
      <Image Source="{Binding Preview}" Stretch="Uniform" MaxHeight="155" Margin="0,6,0,0"/>
     </Expander>
     <WrapPanel Margin="0,0,0,8">
-     <CheckBox Content="마이크" Foreground="White" IsChecked="{Binding WithMic}" IsEnabled="{Binding Idle}" Margin="0,0,12,0"/>
+     <CheckBox x:Name="MicCheck" Content="마이크" Foreground="White" IsChecked="{Binding WithMic,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" ToolTip="공유 중에도 마이크를 켜고 끌 수 있습니다. 꺼도 텍스트 지시는 가능합니다." Margin="0,0,12,0"/>
      <CheckBox Content="음성 답변" Foreground="White" IsChecked="{Binding ReadAloud}" Margin="0,0,12,0"/>
-     <CheckBox Content="OCR 보조" Foreground="White" IsChecked="{Binding UseOcr}" IsEnabled="{Binding Idle}"/>
     </WrapPanel>
     <ComboBox SelectedIndex="{Binding Route,Mode=TwoWay}" IsEnabled="{Binding Idle}" Padding="7,5" Margin="0,0,0,8"><ComboBoxItem Content="GPT · 이 PC의 Codex (OpenAI로 전송)"/><ComboBoxItem Content="OpenClaw · DGX 원격 프로필"/><ComboBoxItem Content="OpenClaw · 대화에서 직접 조회"/></ComboBox>
     <CheckBox IsChecked="{Binding Fast,Mode=TwoWay}" IsEnabled="{Binding SelectFast}" Foreground="#A9F7DC" Content="Fast · Codex 빠른 응답 (사용량 증가)" Margin="0,0,0,8"/>
@@ -61,13 +122,36 @@
      <TextBlock Text="{Binding VoiceLabel}" Foreground="#9FEDD7" TextWrapping="Wrap" Margin="0,0,0,6"/>
      <TextBlock Text="{Binding MicStatus}" Foreground="#9FEDD7" TextWrapping="Wrap" MaxHeight="45"/>
      <TextBlock Text="{Binding Transcript}" Foreground="White" TextWrapping="Wrap" MaxHeight="70" Margin="0,0,0,6"/>
-     <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Content="전송" Command="{Binding AskCommand}" Margin="6,0,0,0"/>
-      <Button DockPanel.Dock="Right" Content="{Binding MicButton}" Command="{Binding MicCommand}" Margin="6,0,0,0"/>
-      <TextBox Text="{Binding Typed,UpdateSourceTrigger=PropertyChanged}" ToolTip="명령 입력" PreviewKeyUp="SubmitOnRelease" MaxLength="500" Padding="6" VerticalContentAlignment="Center">
-
-      </TextBox>
-     </DockPanel>
     </StackPanel>
+    </StackPanel>
+    <DockPanel x:Name="Composer">
+     <DockPanel.Style>
+      <Style TargetType="DockPanel">
+       <Setter Property="Margin" Value="0,0,0,8"/>
+       <Setter Property="Visibility" Value="{Binding Active,Converter={StaticResource visible}}"/>
+       <Style.Triggers>
+        <DataTrigger Binding="{Binding IsCompact}" Value="True">
+         <Setter Property="Visibility" Value="Visible"/><Setter Property="Margin" Value="0"/>
+        </DataTrigger>
+       </Style.Triggers>
+      </Style>
+     </DockPanel.Style>
+     <Button DockPanel.Dock="Right" Content="전송" Command="{Binding AskCommand}" Margin="5,0,0,0" Padding="10,4"/>
+     <TextBox x:Name="Draft" Text="{Binding Typed,UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="지시 입력"
+              PreviewKeyUp="SubmitOnRelease" MaxLength="500" Padding="5,4" VerticalContentAlignment="Center">
+      <TextBox.Style>
+       <Style TargetType="TextBox">
+        <Setter Property="ToolTip" Value="지시를 입력하고 Enter 또는 전송을 누르세요."/>
+        <Style.Triggers>
+         <DataTrigger Binding="{Binding Idle}" Value="True">
+          <Setter Property="ToolTip" Value="미리 입력할 수 있습니다. 복원 후 화면공유를 시작하면 전송할 수 있습니다."/>
+         </DataTrigger>
+        </Style.Triggers>
+       </Style>
+      </TextBox.Style>
+     </TextBox>
+    </DockPanel>
+    <StackPanel x:Name="PanelDetails" Style="{StaticResource fullOnly}">
     <TextBlock Text="화면공유 중에는 모든 모니터를 보고 마우스·키보드를 제어합니다. 직접 조작하면 AI가 멈춥니다. 음성은 PC에서 인식하고 지시문·화면·창 제목은 선택한 경로로 전송됩니다. X는 중지 후 트레이 대기입니다." TextWrapping="Wrap" FontSize="11.5" Foreground="#A0B0C9" Margin="0,0,0,11"/>
     <DockPanel>
      <Button DockPanel.Dock="Left" Content="그림 예시" Command="{Binding ExampleCommand}" Margin="0,0,8,0"/>
@@ -75,7 +159,9 @@
      <Button Content="공유 중지" Command="{Binding StopCommand}" Visibility="{Binding Active,Converter={StaticResource visible}}" Background="#FFBBC0" Foreground="#491B25" FontWeight="Bold"/>
     </DockPanel>
     <DockPanel Margin="0,10,0,0"><TextBlock Text="{Binding Device}" Foreground="#96A5BE" FontSize="11"/><TextBlock x:Name="Shortcut" Text="중지  Ctrl + Alt + F8" FontSize="11" HorizontalAlignment="Right" Foreground="#96A5BE"/></DockPanel>
-   </StackPanel>
-  </ScrollViewer>
+    </StackPanel>
+    </StackPanel>
+   </ScrollViewer>
+  </DockPanel>
  </Border>
 </Window>

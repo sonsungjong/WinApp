@@ -16,7 +16,15 @@ internal static partial class Integration
         System.Windows.Automation.AutomationProperties.SetName(field,"시험입력");
         pane.Children.Add(field);
         var win=new Window{Title=Title,Background=Brushes.White,Content=pane,Width=480,Height=320,ShowInTaskbar=false,ShowActivated=false,Left=44,Top=64};
-        button.Click+=(_,_)=>win.Title="WinWPF clicked 4070";
+        if(Environment.GetCommandLineArgs().Contains("--latency-target")){
+            win.Topmost=win.ShowActivated=true;
+            win.Loaded+=(_,_)=>win.Activate();
+            button.Click+=(_,_)=>{
+                long tick=Stopwatch.GetTimestamp();
+                button.Content="완료";button.IsEnabled=false;
+                Console.WriteLine(tick);Console.Out.Flush();
+            };
+        }else button.Click+=(_,_)=>win.Title="WinWPF clicked 4070";
         if(Environment.GetCommandLineArgs().Contains("--keyboard")){
             win.ShowActivated=true;win.Topmost=true;
             win.Loaded+=(_,_)=>{win.Activate();field.Focus();};
@@ -26,6 +34,7 @@ internal static partial class Integration
             int presses=0;
             win.PreviewMouseLeftButtonDown+=(_,e)=>{presses++;win.Title=$"WinWPF mouse {presses} count {e.ClickCount}";};
         }
+        if(Environment.GetCommandLineArgs().Contains("--chat"))MockChat(win);
         if(Environment.GetCommandLineArgs().Contains("--mockdialog"))MockDialog(win);
         win.ContentRendered+=(_,_)=>{Console.WriteLine(new WindowInteropHelper(win).Handle.ToInt64());Console.Out.Flush();};
         var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(115)};
@@ -45,7 +54,7 @@ internal static partial class Integration
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
         int code=1;
         app.Startup+=async (_,_)=>{
-            try{if(Environment.GetCommandLineArgs().Contains("--buttons"))await DialogExercise();else if(Environment.GetCommandLineArgs().Contains("--visual-fixture"))await VisualExercise();else if(Environment.GetCommandLineArgs().Contains("--selection-fixture"))await SelectedExercise();else if(Environment.GetCommandLineArgs().Contains("--desktop-planner"))await DesktopPlanning();else if(Environment.GetCommandLineArgs().Contains("--desktop-tools"))await DesktopExercise();else if(Environment.GetCommandLineArgs().Contains("--folder-check"))FolderExercise();else if(Environment.GetCommandLineArgs().Contains("--office"))await OfficeExercise();else if(Environment.GetCommandLineArgs().Contains("--planner"))await PlannerExercise();else if(Environment.GetCommandLineArgs().Contains("--keyboard"))await KeyboardExercise();else if(Environment.GetCommandLineArgs().Contains("--pointer"))await MouseExercise();else await Exercise();code=0;}
+            try{if(Environment.GetCommandLineArgs().Contains("--send-uia"))await SendUia();else if(Environment.GetCommandLineArgs().Contains("--send-plan"))await SendPlanning();else if(Environment.GetCommandLineArgs().Contains("--send"))await SendExercise();else if(Environment.GetCommandLineArgs().Contains("--latency-model"))await ModelLatency();else if(Environment.GetCommandLineArgs().Contains("--latency"))await LatencyExercise();else if(Environment.GetCommandLineArgs().Contains("--buttons"))await DialogExercise();else if(Environment.GetCommandLineArgs().Contains("--visual-fixture"))await VisualExercise();else if(Environment.GetCommandLineArgs().Contains("--selection-fixture"))await SelectedExercise();else if(Environment.GetCommandLineArgs().Contains("--desktop-planner"))await DesktopPlanning();else if(Environment.GetCommandLineArgs().Contains("--desktop-tools"))await DesktopExercise();else if(Environment.GetCommandLineArgs().Contains("--folder-check"))FolderExercise();else if(Environment.GetCommandLineArgs().Contains("--office"))await OfficeExercise();else if(Environment.GetCommandLineArgs().Contains("--planner"))await PlannerExercise();else if(Environment.GetCommandLineArgs().Contains("--keyboard"))await KeyboardExercise();else if(Environment.GetCommandLineArgs().Contains("--pointer"))await MouseExercise();else await Exercise();code=0;}
             catch(Exception e){Console.WriteLine(e);}
             finally{app.Shutdown(code);}
         };
@@ -74,7 +83,7 @@ internal static partial class Integration
                 byte[] rgba=new byte[320*200*4];bitmap.CopyPixels(rgba,320*4,0);
                 Check(rgba[3]==0 && rgba.Count(x=>x>0)>1500,"Direct2D/D3D11 pixels "+vm.Device);
             }
-            Check(!vm.UseOcr,"VLM default - OCR disabled");vm.UseOcr=true;vm.Current=src;vm.Route=2;vm.Start();
+            vm.Current=src;vm.Route=2;vm.Start();
             Check(vm.Active,"selected fixture only");
             async Task<JsonElement> Call(object q,bool ok=true){
                 var json=JsonSerializer.Serialize(q,LocalBridge.Json);
@@ -111,10 +120,86 @@ internal static partial class Integration
             Check(vm.Diagram!=null&&Application.Current.Windows.Count==2,"overlay and graphic card");
             await Call(new{op="clear"});Check(vm.Diagram==null,"clear graphics");
             Check(vm.Route==2,"selected relay mode retained while active");
+            if(Environment.GetCommandLineArgs().Contains("--qwen-interrupt")){
+                Check(!vm.ReadAloud,"TTS off by default");
+                vm.ReadAloud=true;
+                vm.Typed="시험 지시";vm.AskCommand.Execute(null);
+                var current=await Call(new{op="turn"});
+                await Call(new{op="reply",name=current.GetProperty("id").GetString(),text="첫 번째 시험 답변입니다."});
+                for(int i=0;i<50&&vm.VoiceLabel!="음성 답변 중…";i++)await Task.Delay(20);
+                Check(vm.Busy&&vm.VoiceLabel=="음성 답변 중…"&&vm.Message=="첫 번째 시험 답변입니다.","reply visible during Qwen preparation");
+                var watch=Stopwatch.StartNew();
+                vm.Typed="후속 시험";vm.AskCommand.Execute(null);
+                var next=await Call(new{op="turn"});
+                Check(next.GetProperty("message").GetString()=="후속 시험"&&watch.ElapsedMilliseconds<4000,
+                    $"barge-in before playback {watch.ElapsedMilliseconds}ms");
+                vm.ReadAloud=false;
+                await Call(new{op="reply",name=next.GetProperty("id").GetString(),text="두 번째 텍스트 답변"});
+                for(int i=0;i<60&&vm.Busy;i++)await Task.Delay(30);
+                Check(!vm.Busy&&vm.Active&&vm.Message=="두 번째 텍스트 답변","no stale reply when TTS disabled");
+                vm.ReadAloud=true;vm.StopCommand.Execute(null);
+                Check(vm.Idle&&!vm.Busy,"share stop while warming");
+                return;
+            }
+            if(Environment.GetCommandLineArgs().Contains("--compact-panel")){
+                Check(panel.FindName("TimingPanel")==null,"no timing UI during share");
+                await Task.Delay(140);
+                double full=panel.ActualHeight;
+                async Task Invoke(Button button){
+                    Check(button.IsVisible&&button.IsEnabled,"enabled: "+button.Name);
+                    var peer=new System.Windows.Automation.Peers.ButtonAutomationPeer(button);
+                    ((System.Windows.Automation.Provider.IInvokeProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)!).Invoke();
+                    await Task.Delay(180);
+                    panel.UpdateLayout();
+                }
+                panel.Draft.SetCurrentValue(TextBox.TextProperty,"작은 창 시험");
+                await Invoke(panel.ModeButton);
+                Check(vm.Active&&vm.IsCompact&&panel.Draft.IsVisible&&panel.Draft.Text==vm.Typed&&vm.Typed=="작은 창 시험"&&
+                    !panel.ShareSettings.IsVisible&&!panel.PanelDetails.IsVisible&&panel.CompactStop.IsVisible&&panel.Answer.IsVisible,
+                    "live compact mode preserves draft and hides controls");
+                Check(panel.ActualWidth<=320&&panel.ActualHeight<full&&panel.ActualHeight<=210&&
+                    Math.Abs(panel.Top+panel.ActualHeight-SystemParameters.WorkArea.Bottom)<26,
+                    $"compact size {panel.ActualWidth}x{panel.ActualHeight}, anchored bottom right");
+                await Invoke(panel.Composer.Children.OfType<Button>().Single());
+                var pending=await Call(new{op="turn"});
+                Check(pending.GetProperty("message").GetString()=="작은 창 시험"&&vm.Typed=="","compact send");
+                var answer=string.Concat(Enumerable.Repeat("긴 답변 시험입니다. ",28)).TrimEnd();
+                await Call(new{op="reply",name=pending.GetProperty("id").GetString(),text=answer});
+                await Task.Delay(250);
+                Check(vm.Message==answer&&panel.Answer.ScrollableHeight>0&&panel.ActualHeight<=210,
+                    $"long reply scrolls within {panel.ActualWidth}x{panel.ActualHeight}");
+                panel.Draft.SetCurrentValue(TextBox.TextProperty,"다음 초안");
+                await Invoke(panel.ModeButton);
+                Check(vm.Active&&!vm.IsCompact&&panel.ShareSettings.IsVisible&&panel.PanelDetails.IsVisible&&
+                    vm.Message==answer&&vm.Typed=="다음 초안"&&panel.ActualWidth==396,"restore keeps share, draft and answer");
+                await Invoke(panel.ModeButton);
+                await Invoke(panel.CompactStop);
+                Check(!vm.Active&&vm.Idle&&!panel.CompactStop.IsVisible,"stop from compact");
+                return;
+            }
             if(Environment.GetCommandLineArgs().Contains("--voice-stream-check")){
+                await TraceExercise();
+                Check(panel.FindName("TimingPanel")==null,"no timing UI during share");
+                await Task.Delay(120);
+                Check(panel.MicCheck.IsVisible,"mic controls remain available");
                 using var stop=new CancellationTokenSource(TimeSpan.FromSeconds(50));
+                void ToggleMic(bool on)=>panel.MicCheck.SetCurrentValue(CheckBox.IsCheckedProperty,on);
+                Check(panel.MicCheck.IsEnabled&&panel.MicCheck.IsChecked==false,"live mic checkbox, initially off");
+                ToggleMic(true); // No fixture audio yet: must not fall back to real hardware.
+                for(int i=0;i<40&&vm.WithMic;i++)await Task.Delay(50,stop.Token);
+                Check(!vm.WithMic&&panel.MicCheck.IsChecked==false&&vm.Active&&vm.MicStatus.Contains("시험용"),
+                    "failed mic open unchecks without ending share");
+                ToggleMic(true);ToggleMic(false);await Task.Delay(100,stop.Token);
+                Check(!vm.WithMic&&vm.Active&&vm.MicStatus.Contains("꺼짐"),"cancel during microphone startup");
+                vm.Typed="키보드로 첫 번째 지시";vm.AskCommand.Execute(null);
+                var typedTurn=await Call(new{op="turn"});
+                Check(vm.Busy&&typedTurn.GetProperty("message").GetString()=="키보드로 첫 번째 지시","text while mic off");
                 await vm.PrimeFixtureAudio(stop.Token);
-                vm.MicCommand.Execute(null);
+                ToggleMic(true);
+                for(int i=0;i<300&&!vm.MicStatus.Contains("2건 대기");i++)await Task.Delay(100,stop.Token);
+                Check(vm.WithMic&&vm.MicStatus.Contains("2건 대기")&&vm.Busy,"mic on during text turn; both phrases queued");
+                await Call(new{op="reply",name=typedTurn.GetProperty("id").GetString(),text="키보드 응답"});
+                await Task.Delay(150,stop.Token);
                 for(int i=0;i<300&&!vm.MicStatus.Contains("대기");i++)await Task.Delay(100,stop.Token);
                 Check(vm.MicStatus.Contains("1건 대기")&&vm.MicStatus.Contains("화면")&&vm.Busy,
                     "live C# streaming + Whisper: 2nd utterance queued while the first reply is withheld ("+vm.MicStatus+")");
@@ -127,9 +212,23 @@ internal static partial class Integration
                     "second command delivered once after first reply");
                 await Call(new{op="reply",name=two.GetProperty("id").GetString(),text="두 번째 응답"});
                 for(int i=0;i<50&&vm.Busy;i++)await Task.Delay(50);
+                Check(vm.LastTiming?.Json().Contains("sttMs")==true&&vm.LastTiming.TotalMs>0,"speech timing in JSON");
                 Check(!vm.Busy&&vm.Message=="두 번째 응답"&&vm.MicStatus.Contains("듣는 중"),"continuous listening after both turns");
-                vm.MicCommand.Execute(null);await Task.Delay(250);
-                Check(vm.MicStatus==""&&vm.MicButton=="마이크 켜기","microphone stops on request");
+                vm.Typed="진행 중인 지시";vm.AskCommand.Execute(null);
+                var pending=await Call(new{op="turn"});
+                vm.Typed="다음 지시";vm.AskCommand.Execute(null);
+                ToggleMic(false);await Task.Delay(250,stop.Token);
+                Check(vm.Active&&vm.Busy&&!vm.WithMic&&vm.MicStatus.Contains("꺼짐")&&vm.MicStatus.Contains("1건 대기"),
+                    "mic off preserves active turn and queued text");
+                await Call(new{op="reply",name=pending.GetProperty("id").GetString(),text="첫 응답 유지"});
+                await Task.Delay(150,stop.Token);
+                var next=await Call(new{op="turn"});
+                Check(next.GetProperty("message").GetString()=="다음 지시","queued text delivered after mic off");
+                await Call(new{op="reply",name=next.GetProperty("id").GetString(),text="텍스트 계속"});
+                for(int i=0;i<50&&vm.Busy;i++)await Task.Delay(50,stop.Token);
+                Check(!vm.Busy&&vm.Active&&vm.Message=="텍스트 계속","text reply complete, share remains active");
+                vm.StopCommand.Execute(null);
+                Check(!vm.Active&&!vm.Busy&&vm.MicStatus=="","stop sharing clears mic and queue");
                 return;
             }
             string shown=vm.Message;

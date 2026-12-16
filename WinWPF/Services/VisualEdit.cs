@@ -44,14 +44,18 @@ internal static class VisualEdit
                 await DesktopAgent.Infer(data,image,"",null,ct,choice,role);
         }
         async Task Settle(uint previous){
+            Timing.Phase("선택 안정 대기 220ms");
             await Task.Delay(220,ct);
+            Timing.Phase("선택 영역 확인");
             fence=fence.After(previous);
             await fence.RequireQuiet(ct);Guard();
         }
         if(!Safe())throw new UserNotice(InputFence.Interrupted);
         if(Native.GetForegroundWindow()!=src.Handle){
             if(Native.WD_Raise(src.Handle,src.Pid)==0)throw new UserNotice("편집 창 전환 실패");
+            Timing.Phase("창 활성 대기 350ms");
             await Task.Delay(350,ct);
+            Timing.Phase("창 상태 확인");
         }
         string? mismatch=null;
         for(int attempt=0;attempt<2;attempt++){
@@ -85,6 +89,7 @@ internal static class VisualEdit
                 previous=InputFence.WD_LastBatch();
                 a=Hit(p.X.Value,p.Y.Value);
                 var b=Hit(p.X2.Value,p.Y2.Value);
+                Timing.Phase("문구 드래그");
                 if(WD_TextDrag(a,b,()=>Safe()?1:0)==0)throw new UserNotice("드래그 중단");
             }
             await Settle(previous);

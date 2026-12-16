@@ -25,6 +25,7 @@ WD int WINAPI WD_Icon(const WCHAR* name,MouseTarget* result);
 WD int WINAPI WD_Point(HWND root,DWORD pid,int x,int y,MouseTarget* result);
 using Permission = int (WINAPI*)();
 WD int WINAPI WD_Click(const MouseTarget* expected,int count,const WCHAR* iconName,Permission valid);
+WD void WINAPI WD_ClickTiming(int64_t* start,int64_t* end);
 WD int WINAPI WD_Raise(HWND hwnd,DWORD pid);
 WD int WINAPI WD_TextDrag(const MouseTarget* from,const MouseTarget* to,Permission valid);
 WD int WINAPI WD_MoveDisplay(HWND hwnd,DWORD pid,const RECT* screen,Permission valid);

@@ -18,7 +18,7 @@ public record Source(nint Handle,uint Pid,string Title){
     public override string ToString()=>Title;
 }
 public record Line(string Text,double X,double Y,double Width,double Height);
-internal record Frame(long Seq,DateTimeOffset At,Source Source,BitmapSource Image,Line[] Lines,Bounds? Desktop=null);
+internal record Frame(long Seq,DateTimeOffset At,Source Source,BitmapSource Image,Line[] Lines,Bounds? Desktop=null,double CaptureMs=0);
 public record Figure(string Kind,float X1,float Y1,float X2,float Y2,float Stroke=4,string Color="#FF62E5CD");
 public record Request(string Op,string? Text=null,string? Name=null,Figure[]? Shapes=null,long After=0,bool Overlay=false,string? Target=null,double? X=null,double? Y=null);
 public sealed class UserNotice(string message):Exception(message);

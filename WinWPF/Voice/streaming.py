@@ -39,7 +39,7 @@ def receive(sd, messages, muted, stopping, emit, resample, epoch):
                         silence=silence+1 if float(np.sqrt(np.mean(v*v)))<=.006 else 0
                 else:
                     audio=resample(np.concatenate(buf),rate)
-                    try:messages.put_nowait((current,audio))
+                    try:messages.put_nowait((current,audio,time.perf_counter(),silence*50))
                     except queue.Full:emit(warning='full')
                 buf=[];silence=voice=0
     except Exception as error:
@@ -75,13 +75,18 @@ def stream(sd,stt,transcribe,output,resample,commands):
     threading.Thread(target=controls,daemon=True).start()
     threading.Thread(target=receive,args=(sd,messages,muted,stopping,emit,resample,epoch),daemon=True).start()
     while not stopping.is_set():
-        try:seq,audio=messages.get(timeout=.15)
+        try:seq,audio,queued,tail_ms=messages.get(timeout=.15)
         except queue.Empty:continue
         if seq!=epoch[0]:continue
+        dequeued=time.perf_counter()
         model,_=stt.result()
+        ready=time.perf_counter()
         emit(recognizing=True)
+        started=time.perf_counter()
         text=transcribe(model,audio)
+        done=time.perf_counter()
         del audio
         with lock:
             if seq==epoch[0] and not stopping.is_set():
-                output(text=text)
+                output(text=text,endSilenceMs=tail_ms,sttQueueMs=round((dequeued-queued)*1000,2),
+                modelWaitMs=round((ready-dequeued)*1000,2),sttMs=round((done-started)*1000,2))

@@ -12,9 +12,11 @@ internal sealed partial class MainViewModel
     internal async Task ApplyReply(Reply reply,Frame view,long g,InputFence fence,CancellationToken ct){
         bool Valid()=>Granted(g,ct)&&fence.Ready;
         if(!Active||Current!=view.Source||!Granted(g,ct))throw new UserNotice("공유 중지됨");
+        Timing.Phase("입력 안정 대기");
         await fence.RequireQuiet(ct);
         if(!Valid())throw new UserNotice(InputFence.Interrupted);
         string op=reply.Action??"none",name=reply.Name??"",result;
+        Timing.Phase("실행 · "+op);
         if(view.Source.Monitor&&op is ("openFolder" or "openShortcut" or "doubleClickShortcut" or "launchApp")){
             var folder=await (work??=new WorkTools()).TryFolder(op,name,Valid,ct);
             if(folder!=null){
@@ -65,24 +67,29 @@ internal sealed partial class MainViewModel
             if(view.Source.Monitor&&string.IsNullOrWhiteSpace(reply.Target))
                 throw new UserNotice("대상 창이 불분명해 중단했습니다.");
             var src=view.Source.Monitor?windows.Target(reply.Target):view.Source;
-            if(op=="click")src=WindowMap.ButtonWindow(src);
-            if(op=="click"&&src.Handle==Native.GetForegroundWindow()){
+            if(op=="click"){
+                src=WindowMap.ButtonWindow(src);
                 result=await VisualButton.Click(src,name,capture,Valid,choice,Route==1,chatId,ct);
             }else if(op is "clickPoint" or "doubleClickPoint"){
-                ControlService.GuardPoint(src,name);
+                ControlService.ValidateLabel(name);
                 var plan=PointerPlan.Prepare(view,src,reply.X??-1,reply.Y??-1,op=="doubleClickPoint"?2:1);
+                Timing.Phase("클릭 직전 재캡처");
                 var latest=await Task.Run(()=>capture.Capture(view.Source,ct),ct);
+                Timing.Phase("클릭 영역 대조");
                 await Task.Run(()=>plan.Click(src,latest,Valid),ct);
                 result=$"「{name}」 위치를 {(plan.Count==2?"더블클릭":"클릭")}했습니다.";
             }else if(op is "key" or "insertText"){
                 var cmd=op=="key"?Keyboard.KeyCode(name):0;
                 var key=await Task.Run(()=>Keyboard.Prepare(src,cmd,cmd==0?reply.Value:null),ct);
+                Timing.Phase("키보드 검증·입력");
                 await Task.Run(()=>key.Send(Valid),ct);
                 result=cmd==0?"현재 입력란에 글자를 보냈습니다.":$"{name} 키를 보냈습니다.";
-            }else if(op is "type" or "click"){
-                var target=await Task.Run(()=>ControlService.Prepare(src,name,op=="type"?reply.Value??"":null),ct);
+            }else if(op=="type"){
+                Timing.Phase("UIA 대상 탐색");
+                var target=await Task.Run(()=>ControlService.Prepare(src,name,reply.Value??""),ct);
+                Timing.Phase("UIA 재검사");
                 await Task.Run(()=>ControlService.Invoke(target,Valid),ct);
-                result=op=="type"?$"「{name}」에 입력했습니다.":$"「{name}」 버튼을 눌렀습니다.";
+                result=$"「{name}」에 입력했습니다.";
             }else if(op is "up" or "down" or "focus" or "maximize" or "restore" or "minimize"){
                 await Task.Run(()=>ControlService.Execute(src,op,Valid),ct);
                 if(op=="minimize"){
@@ -91,6 +98,7 @@ internal sealed partial class MainViewModel
                 }else result="창 조작을 요청했습니다.";
             }else throw new UserNotice("지원하지 않는 동작입니다.");
         }
+        Timing.Phase("결과 표시");
         if(Granted(g,ct)){
             lastResult=result;
             Message=op switch{"documentWrite"=>"문서에 입력하고 내용을 확인했습니다.","documentRead"=>"문서 내용을 읽었습니다.",_=>result};

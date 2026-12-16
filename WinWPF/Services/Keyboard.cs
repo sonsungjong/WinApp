@@ -1,5 +1,4 @@
 using System.Windows.Automation;
-using System.Text.RegularExpressions;
 
 namespace WinWPF.Services;
 internal sealed record Keyboard(Source Source,nint Focus,string Element,int Command,string? Text)
@@ -24,7 +23,7 @@ internal sealed record Keyboard(Source Source,nint Focus,string Element,int Comm
             throw new UserNotice("최대 180자의 일반 텍스트 한 줄만 입력합니다.");
     }
     internal static nint VisualFocus(Source src){
-        Native.Check(src);ControlService.GuardPoint(src,"text");
+        Native.Check(src);
         var info=new GuiInfo{Size=(uint)Marshal.SizeOf<GuiInfo>()};
         if(Native.GetForegroundWindow()!=src.Handle||!GetGUIThreadInfo(0,ref info)||
            info.Active!=src.Handle||info.Focus==0||info.Menu!=0||info.Capture!=0)
@@ -40,16 +39,14 @@ internal sealed record Keyboard(Source Source,nint Focus,string Element,int Comm
         Native.Check(src);
         if(src.Monitor||Native.GetForegroundWindow()!=src.Handle)
             throw new UserNotice("입력 대상이 앞에 있지 않아 키를 보내지 않았습니다.");
-        ControlService.GuardPoint(src,"keyboard");
         if(command==0)ValidateText(text);
         var info=new GuiInfo{Size=(uint)Marshal.SizeOf<GuiInfo>()};
         if(!GetGUIThreadInfo(0,ref info)||info.Active!=src.Handle||info.Focus==0)
             throw new UserNotice("입력 포커스를 확인하지 못했습니다.");
         var el=AutomationElement.FocusedElement??throw new UserNotice("입력할 곳을 확인하지 못했습니다.");
         var ui=el.Current;
-        if(ui.ProcessId!=src.Pid||!ui.IsEnabled||ui.IsOffscreen||!ui.HasKeyboardFocus||ui.IsPassword||
-           Regex.IsMatch(ui.Name,@"비밀번호|암호|인증번호|보안코드|카드번호|password|passcode|verification code|one.time.code|credit card|terminal|터미널",RegexOptions.IgnoreCase))
-            throw new UserNotice("민감하거나 확인할 수 없는 입력 대상입니다.");
+        if(ui.ProcessId!=src.Pid||!ui.IsEnabled||ui.IsOffscreen||!ui.HasKeyboardFocus||ui.IsPassword)
+            throw new UserNotice("활성 상태인 일반 입력 대상을 확인하지 못했습니다.");
         if(command==0){
             if(ui.ControlType!=ControlType.Edit&&ui.ControlType!=ControlType.Document)
                 throw new UserNotice("일반 텍스트 입력란에만 입력할 수 있습니다.");

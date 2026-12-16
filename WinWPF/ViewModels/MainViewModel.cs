@@ -3,17 +3,20 @@ using System.Windows.Threading;
 namespace WinWPF.ViewModels;
 internal sealed partial class MainViewModel : Observable, IDisposable
 {
-    readonly WinWPF.Services.Drawing paint=new();
+    readonly Lazy<WinWPF.Services.Drawing> drawing=new();
+    WinWPF.Services.Drawing paint=>drawing.Value;
     readonly CaptureService capture=new();
     readonly Dispatcher ui=Dispatcher.CurrentDispatcher;
     readonly string? testChannel;
     CancellationTokenSource? live;
     LocalBridge? bridge;
-    Frame? frame;
+    readonly SharedFrames frames=new();
+    Frame? frame=>frames.Current;
     long generation;
+    bool compact;
     Source[] options=[];
     Source? current=new Source(0,0,"전체 데스크톱");
-    string message="화면공유를 누르고 말씀하세요.";
+    string message="화면공유를 누른 뒤 글로 입력하거나 말씀하세요.";
     string state="연결 안 됨", summary="공유 전에는 화면과 마이크가 꺼져 있습니다.";
     BitmapSource? diagram;
     public event Action<Source?,BitmapSource?>? Overlay;
@@ -23,18 +26,20 @@ internal sealed partial class MainViewModel : Observable, IDisposable
     public string Summary{get=>summary;private set=>Set(ref summary,value);}
     public Source[] Options{get=>options;private set=>Set(ref options,value);}
     public Source? Current{get=>current;set{if(!Active)Set(ref current,value);}}
-    public bool UseOcr {get;set;}
     public bool Active=>live!=null;
     public bool Idle=>!Active;
+    public bool IsCompact{get=>compact;private set=>Set(ref compact,value);}
     public BitmapSource? Preview=>frame?.Image;
     public BitmapSource? Diagram{get=>diagram;private set=>Set(ref diagram,value);}
     public RelayCommand RefreshCommand{get;} public RelayCommand StartCommand{get;}
     public RelayCommand StopCommand{get;}
+    public RelayCommand ToggleCompactCommand{get;}
     public RelayCommand ExampleCommand{get;}
     public MainViewModel(string? testName=null){
         testChannel=testName;LoadChoice();InitSpeech();Bigger=new(()=>Scale(4));Smaller=new(()=>Scale(-4));
         RefreshCommand=new(Refresh,()=>Idle);StartCommand=new(Start,()=>Idle&&Current!=null);
         StopCommand=new(()=>End("화면 공유와 제어를 중지했습니다."),()=>Active);
+        ToggleCompactCommand=new(()=>IsCompact=!IsCompact);
         ExampleCommand=new(()=>{Diagram=paint.Render([new("box",.10f,.23f,.42f,.78f,5),new("arrow",.46f,.5f,.68f,.5f,6,"#FFC9B3FF"),new("ellipse",.72f,.24f,.93f,.76f,5,"#FFFFBF68")],720,260);Message="Direct2D · Direct3D 11 그림 예시입니다.";});
     }
     public void Refresh(){
@@ -51,15 +56,15 @@ internal sealed partial class MainViewModel : Observable, IDisposable
         try{
             Native.Check(Current);live=new();bridge=new LocalBridge(ui,Handle,testChannel);
             Interlocked.Increment(ref generation);State="공유 중";Message="화면을 보며 대기 중입니다.";
-            Summary="첫 화면을 준비하고 있습니다.";Diagram=null;Notify();_ = Poll(Current,live.Token);
+            Summary="첫 화면을 준비하고 있습니다.";Diagram=null;BeginSpeech(live.Token);Notify();_ = Poll(Current,live.Token);
         }catch(Exception e){End(e is UserNotice?e.Message:"연결할 수 없습니다. 다른 실행 창을 확인하세요.");}
     }
     async Task Poll(Source source,CancellationToken ct){
         try{
             while(!ct.IsCancellationRequested){
-                var shot=await Task.Run(()=>capture.Capture(source,ct,UseOcr),ct).WaitAsync(TimeSpan.FromSeconds(7),ct);
-                ct.ThrowIfCancellationRequested();frame=shot;Raise(nameof(Preview));
-                Summary=$"{shot.Image.PixelWidth} × {shot.Image.PixelHeight}   ·   {(UseOcr?$"OCR {shot.Lines.Length}줄":"VLM 이미지")}   ·   {shot.At.LocalDateTime:HH:mm:ss}";
+                var shot=await Task.Run(()=>capture.Capture(source,ct),ct).WaitAsync(TimeSpan.FromSeconds(7),ct);
+                ct.ThrowIfCancellationRequested();frames.Publish(shot);Raise(nameof(Preview));
+                Summary=$"{shot.Image.PixelWidth} × {shot.Image.PixelHeight}   ·   VLM 이미지   ·   {shot.At.LocalDateTime:HH:mm:ss}";
                 await Task.Delay(850,ct);
             }
         }catch(Exception e){if(!ct.IsCancellationRequested)End(e is UserNotice?e.Message:"캡처가 중단됐습니다. 창을 확인하고 다시 연결하세요.");}
@@ -67,7 +72,7 @@ internal sealed partial class MainViewModel : Observable, IDisposable
     public void End(string reason){
         EndSpeech();Interlocked.Increment(ref generation);work?.Dispose();work=null;memory.Clear();windows=new();offered=null;prior=null;lastResult="";live?.Cancel();live?.Dispose();live=null;
         bridge?.Dispose();bridge=null;
-        frame=null;Diagram=null;Overlay?.Invoke(null,null);Raise(nameof(Preview));
+        frames.Publish(null);Diagram=null;Overlay?.Invoke(null,null);Raise(nameof(Preview));
         Message=reason;State="연결 안 됨";Summary="공유 안 함";Notify();
     }
     public async Task<object> Handle(Request q,CancellationToken ct){
@@ -91,19 +96,11 @@ internal sealed partial class MainViewModel : Observable, IDisposable
             return new{shown=true};
         }
         if(q.Op=="clear"){Message="대기 중입니다.";Diagram=null;Overlay?.Invoke(null,null);return new{cleared=true};}
-        if(q.Op=="watch"){
-            long deadline=Environment.TickCount64+9000;
-            while((frame?.Seq??0)<=q.After && Environment.TickCount64<deadline){
-                await Task.Delay(120,ct);epoch.ThrowIfCancellationRequested();
-            }
-        }
         if(q.Op is "read" or "watch" or "snapshot" or "preview"){
-            var f=frame??throw new UserNotice("캡처 준비 중입니다.");
-            Native.Check(source);
-            if(DateTimeOffset.UtcNow-f.At>TimeSpan.FromSeconds(7))throw new UserNotice("새 화면을 기다리고 있습니다.");
-            if(q.Op=="preview")return new{f.Seq,f.At,mime="image/jpeg",base64=CaptureService.Preview(f.Image)};
-            if(q.Op=="snapshot")return new{f.Seq,f.At,mime="image/jpeg",base64=CaptureService.Jpeg(f.Image)};
-            return new{f.Seq,f.At,source.Title,width=f.Image.PixelWidth,height=f.Image.PixelHeight,lines=f.Lines};
+            using var request=CancellationTokenSource.CreateLinkedTokenSource(ct,epoch);
+            var result=await frames.Reply(q,source,request.Token).WaitAsync(request.Token);
+            if(!Valid(g)||Current!=source)throw new UserNotice("공유가 중지되거나 대상이 바뀌었습니다.");
+            return result;
         }
         // Standalone pipe calls are not a voice/text turn. A response must be
         // bound to a live turn, not an unsolicited local input request.
@@ -114,5 +111,5 @@ internal sealed partial class MainViewModel : Observable, IDisposable
         }
         throw new UserNotice("현재 지시와 연결된 동작만 실행할 수 있습니다.");
     }
-    public void Dispose(){End("종료");paint.Dispose();}
+    public void Dispose(){End("종료");if(drawing.IsValueCreated)paint.Dispose();}
 }

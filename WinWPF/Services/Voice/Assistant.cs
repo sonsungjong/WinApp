@@ -1,10 +1,12 @@
 using System.Security.Cryptography;
 namespace WinWPF.Services.Voice;
-internal record Reply(string Text,Figure[]? Shapes=null,bool Overlay=false,string? Action=null,string? Name=null,string? Value=null,string? Target=null,double? X=null,double? Y=null,double? X2=null,double? Y2=null);
+internal record Reply(string Text,Figure[]? Shapes=null,bool Overlay=false,string? Action=null,string? Name=null,string? Value=null,string? Target=null,double? X=null,double? Y=null,double? X2=null,double? Y2=null,bool FinalClick=false);
 internal static class Assistant
 {
     public static async Task<string> Ask(string session,string message,Frame frame,CancellationToken ct,ModelChoice selected,string context,string? instructions=null){
+        Timing.FrameInfo(frame);Timing.Phase("JPEG 인코딩");
         string data=await Task.Run(()=>CaptureService.Jpeg(frame.Image),ct);
+        Timing.Phase("DGX 연결 도구 시작");
         var psi=new ProcessStartInfo("node.exe"){
             WorkingDirectory=VoiceEngine.Project,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,
             RedirectStandardError=true,RedirectStandardInput=true,StandardInputEncoding=new UTF8Encoding(false),StandardOutputEncoding=Encoding.UTF8};
@@ -12,9 +14,14 @@ internal static class Assistant
         using var p=Process.Start(psi)??throw new UserNotice("OpenClaw 연결 도구를 찾을 수 없습니다.");
         using var cancel=ct.Register(()=>{try{if(!p.HasExited)p.Kill(true);}catch(InvalidOperationException){}});
         var line=p.StandardOutput.ReadToEndAsync(ct);p.BeginErrorReadLine();
-        await p.StandardInput.WriteAsync(JsonSerializer.Serialize(new{session,message,image=data,model=selected.Model,effort=selected.Effort,context,role=instructions??DesktopAgent.Instructions()},LocalBridge.Json).AsMemory(),ct);
+        Timing.Phase("DGX 요청 전달");
+        var payload=JsonSerializer.Serialize(new{session,message,image=data,model=selected.Model,effort=selected.Effort,context,role=instructions??DesktopAgent.Instructions()},LocalBridge.Json);
+        Timing.Model(payload.Length-data.Length,(data.Length/4)*3-(data.EndsWith("==")?2:data.EndsWith('=')?1:0));
+        await p.StandardInput.WriteAsync(payload.AsMemory(),ct);
         p.StandardInput.Close();
+        Timing.Phase("DGX 응답 대기");
         await p.WaitForExitAsync(ct);
+        Timing.Phase("DGX 응답 처리");
         var result=(await line).Trim().Split('\n').LastOrDefault();
         if(string.IsNullOrWhiteSpace(result))throw new UserNotice("OpenClaw 클라이언트에 연결하지 못했습니다.");
         var json=JsonSerializer.Deserialize<JsonElement>(result);

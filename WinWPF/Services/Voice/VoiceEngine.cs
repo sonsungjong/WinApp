@@ -1,10 +1,11 @@
-using System.Media;
 using Windows.Media.SpeechSynthesis;
 using Windows.Storage.Streams;
 namespace WinWPF.Services.Voice;
 internal sealed class VoiceEngine:IDisposable
 {
     internal static readonly string Project=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../.."));
+    [DllImport("winmm.dll")] static extern uint waveInGetNumDevs();
+    internal static bool HasInput=>waveInGetNumDevs()>0;
     readonly Process python;
     public VoiceEngine():this(false){}
     internal VoiceEngine(bool testDevice){
@@ -65,7 +66,8 @@ internal sealed class VoiceEngine:IDisposable
         }
         return (await Receive(ct)).GetProperty("text").GetString()??"";
     }
-    public static async Task<byte[]> Synthesize(string message,CancellationToken ct){
+    // Windows speech is only used to generate recognition fixtures.
+    internal static async Task<byte[]> Synthesize(string message,CancellationToken ct){
         using var speaker=new SpeechSynthesizer();
         speaker.Voice=SpeechSynthesizer.AllVoices.FirstOrDefault(v=>v.Language.StartsWith("ko",StringComparison.OrdinalIgnoreCase))
             ??throw new UserNotice("한국어 Windows 음성이 없습니다.");
@@ -75,13 +77,6 @@ internal sealed class VoiceEngine:IDisposable
         using var reader=new DataReader(stream.GetInputStreamAt(0));
         var length=await reader.LoadAsync((uint)stream.Size);
         var wav=new byte[length];reader.ReadBytes(wav);return wav;
-    }
-    public static async Task Speak(string text,CancellationToken ct,Action? beforePlayback=null){
-        byte[] wav=await Synthesize(text,ct);
-        using var player=new SoundPlayer(new MemoryStream(wav));
-        ct.ThrowIfCancellationRequested();beforePlayback?.Invoke();
-        using var stop=ct.Register(player.Stop);
-        await Task.Run(()=>{ct.ThrowIfCancellationRequested();player.PlaySync();},ct);
     }
     int disposed;
     public void Dispose(){

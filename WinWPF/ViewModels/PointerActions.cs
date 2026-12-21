@@ -10,6 +10,8 @@ internal sealed partial class MainViewModel
     // Only called by a live local voice/text turn. All operations are serialized
     // by Converse(), with no pending action or second approval state.
     internal async Task ApplyReply(Reply reply,Frame view,long g,InputFence fence,CancellationToken ct){
+        if(reply.Display!=null||reply.SiteId!=null||view.Pin!=null&&VisualTurn.Point(reply.Action))
+            throw new UserNotice("새 모니터 관측이 필요합니다.");
         bool Valid()=>Granted(g,ct)&&fence.Ready;
         if(!Active||Current!=view.Source||!Granted(g,ct))throw new UserNotice("공유 중지됨");
         Timing.Phase("입력 안정 대기");
@@ -94,7 +96,8 @@ internal sealed partial class MainViewModel
                 await Task.Run(()=>ControlService.Execute(src,op,Valid),ct);
                 if(op=="minimize"){
                     for(int i=0;i<15&&!IsIconic(src.Handle);i++)await Task.Delay(80,ct);
-                    result=IsIconic(src.Handle)?$"「{src.Title}」 창을 최소화했습니다.":"최소화 요청 후 창 상태를 확인하지 못했습니다.";
+                    var title=capture.Shield.Protects(src)?"브라우저":src.Title;
+                    result=IsIconic(src.Handle)?$"「{title}」 창을 최소화했습니다.":"최소화 요청 후 창 상태를 확인하지 못했습니다.";
                 }else result="창 조작을 요청했습니다.";
             }else throw new UserNotice("지원하지 않는 동작입니다.");
         }

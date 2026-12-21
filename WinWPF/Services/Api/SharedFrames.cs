@@ -54,7 +54,7 @@ internal sealed class SharedFrames
                 CheckFrame();
                 cached=lines;
             }
-            return new{f.Seq,f.At,source.Title,width=f.Image.PixelWidth,height=f.Image.PixelHeight,lines=cached};
+            return new{f.Seq,f.At,Title=f.PublicTitle,width=f.Image.PixelWidth,height=f.Image.PixelHeight,lines=cached};
         }finally{reading.Release();}
     }
 }

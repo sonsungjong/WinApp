@@ -146,7 +146,7 @@ internal sealed partial class MainViewModel
         }
         if(turn is not Turn waiting||q.Name!=waiting.Id||string.IsNullOrWhiteSpace(q.Text))
             throw new UserNotice("일치하는 음성 요청이 없습니다.");
-        _=Assistant.Parse(q.Text);
+        if(Assistant.Parse(q.Text).Form!=null)throw new UserNotice("대화 연결에서는 로컬 입력을 요청할 수 없습니다.");
         if(!waiting.Answer.TrySetResult(q.Text))throw new UserNotice("이미 처리된 요청입니다.");
         return new{accepted=true};
     }

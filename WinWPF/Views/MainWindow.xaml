@@ -154,6 +154,7 @@
     <StackPanel x:Name="PanelDetails" Style="{StaticResource fullOnly}">
     <TextBlock Text="화면공유 중에는 모든 모니터를 보고 마우스·키보드를 제어합니다. 직접 조작하면 AI가 멈춥니다. 음성은 PC에서 인식하고 지시문·화면·창 제목은 선택한 경로로 전송됩니다. X는 중지 후 트레이 대기입니다." TextWrapping="Wrap" FontSize="11.5" Foreground="#A0B0C9" Margin="0,0,0,11"/>
     <DockPanel>
+     <Button x:Name="SettingsButton" DockPanel.Dock="Left" Content="설정" Click="OpenSettings" ToolTip="로컬 정보" Margin="0,0,8,0"/>
      <Button DockPanel.Dock="Left" Content="그림 예시" Command="{Binding ExampleCommand}" Margin="0,0,8,0"/>
      <Button Content="화면공유" Command="{Binding ShareCommand}" Visibility="{Binding Idle,Converter={StaticResource visible}}" Background="#8BE9D2" Foreground="#142922" FontWeight="Bold"/>
      <Button Content="공유 중지" Command="{Binding StopCommand}" Visibility="{Binding Active,Converter={StaticResource visible}}" Background="#FFBBC0" Foreground="#491B25" FontWeight="Bold"/>

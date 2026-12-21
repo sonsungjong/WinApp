@@ -19,5 +19,7 @@
     <Using Remove="System.Windows.Forms"/><Using Remove="System.Drawing"/>
     <ProjectReference Include="..\WinDXDLL\WinDXDLL.vcxproj" Condition="'$(MSBuildRuntimeType)'!='Core'" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <None Include="$(NativeLibrary)" Link="WinDXDLL.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="rules.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="rules.json" LogicalName="WinWPF.rules.json" />
   </ItemGroup>
 </Project>

@@ -21,6 +21,7 @@ public partial class MainWindow:Window
         InitializeComponent();vm=viewModel;
         vm.PropertyChanged+=PanelModeChanged;
         DataContext=vm;
+        vm.ShowLocalInfo=(form,token)=>LocalInfoWindow.Open(this,new LocalInfoStore(),form,token,vm.LoginFormSaved);
         MaxHeight=SystemParameters.WorkArea.Height-22;
         SizeChanged+=(_,_)=>Dock();
         SourceInitialized+=(_,_)=>{
@@ -41,9 +42,11 @@ public partial class MainWindow:Window
             if(e.Cancel)return;
             SystemEvents.SessionSwitch-=Lock;vm.Overlay-=Draw;vm.PropertyChanged-=PanelModeChanged;HideDrawing();
             if(registered)UnregisterHotKey(new WindowInteropHelper(this).Handle,14);
+            vm.ShowLocalInfo=null;
             vm.Dispose();
         };
     }
+    async void OpenSettings(object sender,RoutedEventArgs e)=>await vm.EditLocalInfo();
     void Lock(object sender,SessionSwitchEventArgs e){
         if(e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.RemoteDisconnect or SessionSwitchReason.ConsoleDisconnect)
             Dispatcher.BeginInvoke(()=>vm.End("세션 잠금으로 중지했습니다."));

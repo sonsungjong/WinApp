@@ -25,7 +25,7 @@ internal sealed partial class MainViewModel
         result.TryAdd(ModelChoice.Default.Model,["medium"]);
         return result;
     }
-    readonly Dictionary<string,string[]> models=Catalog();
+    readonly Dictionary<string,string[]> models;
     ModelChoice choice=ModelChoice.Default;
     public string[] ModelNames=>models.Keys.ToArray();
     public string[] Efforts=>models[choice.Model];

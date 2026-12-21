@@ -12,6 +12,10 @@ internal sealed partial class MainViewModel : Observable, IDisposable
     LocalBridge? bridge;
     readonly SharedFrames frames=new();
     Frame? frame=>frames.Current;
+    Task? pendingFrame;
+    bool localInfoOpen;
+    internal Func<InputForm?,CancellationToken,Guid?>? ShowLocalInfo { get; set; }
+    internal Action? LoginFormSaved { get; private set; }
     long generation;
     bool compact;
     Source[] options=[];
@@ -36,7 +40,9 @@ internal sealed partial class MainViewModel : Observable, IDisposable
     public RelayCommand ToggleCompactCommand{get;}
     public RelayCommand ExampleCommand{get;}
     public MainViewModel(string? testName=null){
-        testChannel=testName;LoadChoice();InitSpeech();Bigger=new(()=>Scale(4));Smaller=new(()=>Scale(-4));
+        testChannel=testName;
+        models=testName==null?Catalog():new(){[ModelChoice.Default.Model]=["medium","high"]};
+        LoadChoice();InitSpeech();Bigger=new(()=>Scale(4));Smaller=new(()=>Scale(-4));
         RefreshCommand=new(Refresh,()=>Idle);StartCommand=new(Start,()=>Idle&&Current!=null);
         StopCommand=new(()=>End("화면 공유와 제어를 중지했습니다."),()=>Active);
         ToggleCompactCommand=new(()=>IsCompact=!IsCompact);
@@ -62,15 +68,61 @@ internal sealed partial class MainViewModel : Observable, IDisposable
     async Task Poll(Source source,CancellationToken ct){
         try{
             while(!ct.IsCancellationRequested){
-                var shot=await Task.Run(()=>capture.Capture(source,ct),ct).WaitAsync(TimeSpan.FromSeconds(7),ct);
+                if(localInfoOpen){await Task.Delay(200,ct);continue;}
+                var captureTask=Task.Run(()=>capture.Capture(source,ct),ct);
+                pendingFrame=captureTask;
+                Frame shot;
+                try{shot=await captureTask.WaitAsync(TimeSpan.FromSeconds(7),ct);}
+                catch(ScreenChanged)when(source.Monitor){
+                    frames.Publish(null);Raise(nameof(Preview));
+                    await Task.Delay(200,ct);continue;
+                }
+                finally{if(ReferenceEquals(pendingFrame,captureTask))pendingFrame=null;}
                 ct.ThrowIfCancellationRequested();frames.Publish(shot);Raise(nameof(Preview));
                 Summary=$"{shot.Image.PixelWidth} × {shot.Image.PixelHeight}   ·   VLM 이미지   ·   {shot.At.LocalDateTime:HH:mm:ss}";
                 await Task.Delay(850,ct);
             }
         }catch(Exception e){if(!ct.IsCancellationRequested)End(e is UserNotice?e.Message:"캡처가 중단됐습니다. 창을 확인하고 다시 연결하세요.");}
     }
+    internal async Task EditLocalInfo(){
+        if(localInfoOpen)return;
+        // Manual input interrupts any outstanding control turn, just like other direct input.
+        if(Busy)End("직접 설정을 열어 제어를 중지했습니다.");
+        try{
+            if(await LocalInput(null,null,live?.Token??CancellationToken.None)!=null)
+                Message="이 PC에 로컬 정보를 저장했습니다.";
+        }catch(OperationCanceledException){}
+        catch(UserNotice notice){Message=notice.Message;}
+        catch(Exception){Message="로컬 정보를 열 수 없습니다.";}
+    }
+    async Task<Guid?> LocalInput(InputForm? form,InputFence? fence,CancellationToken ct,Action? onSave=null){
+        if(localInfoOpen||ShowLocalInfo==null)throw new UserNotice("로컬 정보를 열 수 없습니다.");
+        var voice=streamEngine;
+        localInfoOpen=true;
+        try{
+            voice?.Signal("mute");
+            // A modal WPF window still pumps dispatcher work. Drain the in-flight frame before showing it.
+            if(pendingFrame is {IsCompleted:false} shot){
+                try{await shot.WaitAsync(ct);}
+                catch(OperationCanceledException)when(!ct.IsCancellationRequested){}
+            }
+            using var paused=await capture.Pause(ct);
+            if(fence.HasValue)await fence.Value.RequireQuiet(ct);
+            ct.ThrowIfCancellationRequested();
+            LoginFormSaved=onSave;
+            return ShowLocalInfo(form,ct);
+        }finally{
+            LoginFormSaved=null;
+            localInfoOpen=false;
+            if(voice!=null&&ReferenceEquals(voice,streamEngine)){
+                clearing=true;
+                voice.Signal("clear");
+                voice.Signal("resume");
+            }
+        }
+    }
     public void End(string reason){
-        EndSpeech();Interlocked.Increment(ref generation);work?.Dispose();work=null;memory.Clear();windows=new();offered=null;prior=null;lastResult="";live?.Cancel();live?.Dispose();live=null;
+        EndSpeech();Interlocked.Increment(ref generation);work?.Dispose();work=null;memory.Clear();goals=new();windows=new();offered=null;prior=null;lastResult="";live?.Cancel();live?.Dispose();live=null;
         bridge?.Dispose();bridge=null;
         frames.Publish(null);Diagram=null;Overlay?.Invoke(null,null);Raise(nameof(Preview));
         Message=reason;State="연결 안 됨";Summary="공유 안 함";Notify();
@@ -78,6 +130,7 @@ internal sealed partial class MainViewModel : Observable, IDisposable
     public async Task<object> Handle(Request q,CancellationToken ct){
         ct.ThrowIfCancellationRequested();var source=Current;
         if(!Active||source==null)throw new UserNotice("공유가 꺼져 있습니다.");
+        if(localInfoOpen && q.Op!="status")throw new UserNotice("로컬 정보를 편집 중입니다.");
         var epoch=live!.Token;
         bool Valid(long g)=>!ct.IsCancellationRequested&&!epoch.IsCancellationRequested&&Interlocked.Read(ref generation)==g;
         long g=generation;

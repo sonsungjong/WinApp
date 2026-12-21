@@ -24,7 +24,7 @@ internal sealed partial class MainViewModel
         }
         if(command is "마이크꺼" or "마이크꺼줘" or "듣기중지"){WithMic=false;return true;}
         if(command is "작업취소" or "작업중지" or "멈춰" or "멈춰줘" or "전부취소" or "취소"){
-            ClearVoice();VoiceLabel="현재 작업과 대기 지시를 취소했습니다.";return true;
+            ClearVoice();goals.Clear();VoiceLabel="현재 작업과 대기 지시를 취소했습니다.";return true;
         }
         // Barge-in: do not wait behind the previous answer or cancel the actual task.
         if(narrating)StopTts();
@@ -33,6 +33,7 @@ internal sealed partial class MainViewModel
         MicStatus="대기열이 가득 차 이번 지시는 받지 못했습니다.";return false;
     }
     void VoiceEvent(JsonElement data){
+        if(localInfoOpen)return;
         if(data.TryGetProperty("cleared",out _)){clearing=false;micState="● 듣는 중";}
         else if(data.TryGetProperty("warning",out var warning)){
             micState=warning.GetString() switch{

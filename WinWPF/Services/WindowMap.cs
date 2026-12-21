@@ -16,9 +16,9 @@ internal sealed class WindowMap
             return pop;
         return s;
     }
-    internal static async Task<string[]?> PopupNames(CancellationToken ct){
+    internal static async Task<string[]?> PopupNames(CancellationToken ct,LoginShield? shield=null){
         var w=Native.Inspect(Native.GetForegroundWindow(),out _);
-        if(w==null||!IsPopup(w))return null;
+        if(w==null||!IsPopup(w)||shield?.Protects(w)==true)return null;
         try{return await Task.Run(()=>ControlService.Names(w).Take(20).Select(n=>n[..Math.Min(80,n.Length)]).ToArray(),ct)
             .WaitAsync(TimeSpan.FromMilliseconds(650),ct);}
         catch(Exception)when(!ct.IsCancellationRequested){return null;}
@@ -36,18 +36,20 @@ internal sealed class WindowMap
         visible[id]=s;return id;
     }
     internal string Track(Source s)=>last=Mark(s);
-    internal object Observe(){
-        var screens=Displays();
+    internal object Observe(PhysicalDisplay[]? layout=null,LoginShield? shield=null){
+        var screens=layout??PhysicalDisplay.Layout();
         var front=Native.GetForegroundWindow();
         visible.Clear();
         var windows=Native.Choices().Where(x=>!x.Monitor).OrderByDescending(x=>x.Handle==front)
             .ThenByDescending(x=>tokens.TryGetValue((x.Handle,x.Pid),out var id)&&id==last)
-            .Take(40).Select(x=>new{id=Mark(x),title=x.Title,display=Id(Screen.FromHandle(x.Handle)),
+            .Take(40).Select(x=>new{id=Mark(x),title=shield?.Protects(x)==true?"브라우저":x.Title,display=Id(Screen.FromHandle(x.Handle)),
               foreground=x.Handle==front,dialog=IsPopup(x),maximized=IsZoomed(x.Handle)}).ToArray();
-        return new{monitors=screens.Select((s,i)=>new{id=Id(s),leftToRight=i+1,s.Primary,
-          x=s.Bounds.Left,y=s.Bounds.Top,w=s.Bounds.Width,h=s.Bounds.Height}).ToArray(),
+        return new{monitors=screens.Select((s,i)=>new{id=s.Id,leftToRight=i+1,primary=s.Primary,dpi=s.Dpi,
+          x=s.Area.Left,y=s.Area.Top,w=s.Width,h=s.Height}).ToArray(),
           windows,lastWindow=last!=null&&visible.ContainsKey(last)?last:null};
     }
+    internal Source ById(string token)=>visible.TryGetValue(token,out var window)
+        ?window:throw new UserNotice("현재 화면의 창 번호를 찾지 못했습니다.");
     internal Source Target(string? token){
         if(token=="last")token=last;
         if(string.IsNullOrWhiteSpace(token))throw new UserNotice("이동할 창을 특정하지 못했습니다.");

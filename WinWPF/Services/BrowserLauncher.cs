@@ -33,13 +33,26 @@ internal static class BrowserLauncher
             return string.Equals(p.MainModule?.FileName,path,StringComparison.OrdinalIgnoreCase);
         }catch(Exception e)when(e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception){return false;}
     }
-    internal static async Task<Source> Open(string name,Func<bool> valid,CancellationToken ct){
+    internal static bool Registered(Source window){
+        if(window.Monitor)return false;
+        try{
+            using var p=Process.GetProcessById((int)window.Pid);
+            return Owns(window,Executable(p.ProcessName));
+        }catch(Exception e)when(e is UserNotice or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception){return false;}
+    }
+    internal static async Task<Source> Open(string name,Func<bool> valid,CancellationToken ct,Site? site=null){
         var path=Executable(name);
         var before=Native.Choices().Where(s=>Owns(s,path)).ToArray();
         var foreground=Native.GetForegroundWindow();
         var existing=before.FirstOrDefault(s=>s.Handle==foreground)??(before.Length==1?before[0]:null);
         if(!valid())throw new UserNotice(InputFence.Interrupted);
-        if(existing!=null){
+        if(site!=null){
+            var start=new ProcessStartInfo(path){UseShellExecute=false};
+            start.ArgumentList.Add(site.Address.AbsoluteUri);
+            ct.ThrowIfCancellationRequested();
+            if(!valid())throw new UserNotice(InputFence.Interrupted);
+            using var launched=Process.Start(start);
+        }else if(existing!=null){
             Native.Check(existing);
             if(existing.Handle==foreground)return existing;
             if(!valid()||Native.WD_Raise(existing.Handle,existing.Pid)==0)throw new UserNotice("브라우저 전환 실패");

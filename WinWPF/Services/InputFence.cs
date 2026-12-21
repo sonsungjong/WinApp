@@ -33,6 +33,7 @@ internal readonly record struct InputFence(uint Tick,int X,int Y,bool Available)
     }
     internal bool Unchanged=>SameInput(Take());
     internal void RequireUnchanged(){
+        if(!Available)throw new UserNotice(Unavailable);
         var now=Take();
         if(!SameInput(now))throw new UserNotice(Available&&now.Available?Interrupted:Unavailable);
     }

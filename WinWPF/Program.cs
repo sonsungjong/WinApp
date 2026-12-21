@@ -7,7 +7,11 @@ internal static class Program
         try{
             if(args.Length>0)Console.OutputEncoding=new UTF8Encoding(false);
             if(args.Length>0){
+                if(args[0]=="--goal-offline-test")return Tests.Integration.GoalOffline();
+                if(args[0]=="--goal-prompt"&&args.Length==2)return Tests.Integration.GoalPrompt(args[1]);
+                if(args[0]=="--goal-parse")return Tests.Integration.GoalParse();
                 if(args[0]=="--offline-test")return Tests.Integration.Offline();
+                if(args[0]=="--visual-offline-test")return Tests.Integration.VisualOffline();
                 if(args[0]=="--qwen-test"){Tests.QwenTest.Run().GetAwaiter().GetResult();return 0;}
                 if(args[0]=="--voice-test"){Tests.VoiceTest.Check().GetAwaiter().GetResult();return 0;}
                 if(args[0]=="--fixture")return Tests.Integration.Fixture();

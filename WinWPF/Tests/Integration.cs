@@ -51,6 +51,10 @@ internal static partial class Integration
         return Process.Start(info)!;
     }
     public static int Run(){
+        if(Environment.GetCommandLineArgs().Contains("--memory")){
+            try{MemoryExercise().GetAwaiter().GetResult();return 0;}
+            catch(Exception e){Console.WriteLine(e);return 1;}
+        }
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
         int code=1;
         app.Startup+=async (_,_)=>{

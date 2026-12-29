@@ -11,19 +11,12 @@ using WPFWeb.Services;
 
 namespace WPFWeb.ViewModel
 {
-    public enum SidePanelMode
-    {
-        None,
-        Bookmarks,
-        History,
-        Downloads
-    }
-
     public enum SettingsSection
     {
         General,
         Appearance,
         Privacy,
+        History,
         Downloads,
         Tools,
         About
@@ -64,7 +57,7 @@ namespace WPFWeb.ViewModel
         private AddressSecurityKind _securityKind = AddressSecurityKind.Blank;
         private bool _isCurrentPageBookmarked;
 
-        private SidePanelMode _sidePanelMode = SidePanelMode.None;
+        private bool _isBookmarksPanelOpen;
         private bool _isSettingsOpen;
         private SettingsSection _selectedSettingsSection = SettingsSection.General;
 
@@ -108,7 +101,6 @@ namespace WPFWeb.ViewModel
             Tabs = new ObservableCollection<BrowserTabItem>();
             Bookmarks = new ObservableCollection<BookmarkItem>(_dataStore.LoadBookmarks());
             History = new ObservableCollection<HistoryItem>(_dataStore.LoadHistory());
-            Downloads = new ObservableCollection<DownloadItem>();
 
             BookmarksView = CollectionViewSource.GetDefaultView(Bookmarks);
             BookmarksView.Filter = FilterBookmark;
@@ -179,7 +171,6 @@ namespace WPFWeb.ViewModel
         public ObservableCollection<BrowserTabItem> Tabs { get; }
         public ObservableCollection<BookmarkItem> Bookmarks { get; }
         public ObservableCollection<HistoryItem> History { get; }
-        public ObservableCollection<DownloadItem> Downloads { get; }
 
         public ICollectionView BookmarksView { get; }
         public ICollectionView HistoryView { get; }
@@ -331,35 +322,12 @@ namespace WPFWeb.ViewModel
         public string BookmarkStarIcon => IsCurrentPageBookmarked ? "★" : "☆";
         public string BookmarkStarTooltip => IsCurrentPageBookmarked ? "북마크 제거" : "현재 페이지 북마크 추가";
 
-        // 사이드 패널
-        public SidePanelMode SidePanelMode
+        // 즐겨찾기 사이드 패널
+        public bool IsBookmarksPanelOpen
         {
-            get => _sidePanelMode;
-            set
-            {
-                if (SetField(ref _sidePanelMode, value))
-                {
-                    OnPropertyChanged(nameof(IsSidePanelOpen));
-                    OnPropertyChanged(nameof(IsBookmarksPanelOpen));
-                    OnPropertyChanged(nameof(IsHistoryPanelOpen));
-                    OnPropertyChanged(nameof(IsDownloadsPanelOpen));
-                    OnPropertyChanged(nameof(SidePanelTitle));
-                }
-            }
+            get => _isBookmarksPanelOpen;
+            set => SetField(ref _isBookmarksPanelOpen, value);
         }
-
-        public bool IsSidePanelOpen => SidePanelMode != SidePanelMode.None;
-        public bool IsBookmarksPanelOpen => SidePanelMode == SidePanelMode.Bookmarks;
-        public bool IsHistoryPanelOpen => SidePanelMode == SidePanelMode.History;
-        public bool IsDownloadsPanelOpen => SidePanelMode == SidePanelMode.Downloads;
-
-        public string SidePanelTitle => SidePanelMode switch
-        {
-            SidePanelMode.Bookmarks => "북마크",
-            SidePanelMode.History => "방문 기록",
-            SidePanelMode.Downloads => "다운로드",
-            _ => string.Empty
-        };
 
         // 전체 설정 화면
         public bool IsSettingsOpen
@@ -378,6 +346,7 @@ namespace WPFWeb.ViewModel
                     OnPropertyChanged(nameof(IsGeneralSection));
                     OnPropertyChanged(nameof(IsAppearanceSection));
                     OnPropertyChanged(nameof(IsPrivacySection));
+                    OnPropertyChanged(nameof(IsHistorySection));
                     OnPropertyChanged(nameof(IsDownloadsSection));
                     OnPropertyChanged(nameof(IsToolsSection));
                     OnPropertyChanged(nameof(IsAboutSection));
@@ -388,6 +357,7 @@ namespace WPFWeb.ViewModel
         public bool IsGeneralSection => SelectedSettingsSection == SettingsSection.General;
         public bool IsAppearanceSection => SelectedSettingsSection == SettingsSection.Appearance;
         public bool IsPrivacySection => SelectedSettingsSection == SettingsSection.Privacy;
+        public bool IsHistorySection => SelectedSettingsSection == SettingsSection.History;
         public bool IsDownloadsSection => SelectedSettingsSection == SettingsSection.Downloads;
         public bool IsToolsSection => SelectedSettingsSection == SettingsSection.Tools;
         public bool IsAboutSection => SelectedSettingsSection == SettingsSection.About;
@@ -415,9 +385,6 @@ namespace WPFWeb.ViewModel
 
         public bool HasBookmarks => Bookmarks.Count > 0;
         public bool HasHistory => History.Count > 0;
-        public bool HasDownloads => Downloads.Count > 0;
-        public int ActiveDownloadCount => Downloads.Count(d => d.IsInProgress);
-        public bool HasActiveDownloads => ActiveDownloadCount > 0;
 
         // 페이지 내 찾기
         public bool IsFindBarOpen
@@ -798,9 +765,9 @@ namespace WPFWeb.ViewModel
             SaveSettings();
         }
 
-        public void ToggleSidePanel(SidePanelMode mode)
+        public void ToggleBookmarksPanel()
         {
-            SidePanelMode = SidePanelMode == mode ? SidePanelMode.None : mode;
+            IsBookmarksPanelOpen = !IsBookmarksPanelOpen;
         }
 
         public void SyncFromActiveTab()
@@ -926,29 +893,6 @@ namespace WPFWeb.ViewModel
             }
 
             PersistHistory();
-        }
-
-        public void AddDownload(DownloadItem item)
-        {
-            Downloads.Insert(0, item);
-            NotifyDownloadCounters();
-        }
-
-        public void ClearCompletedDownloads()
-        {
-            for (var i = Downloads.Count - 1; i >= 0; i--)
-            {
-                if (Downloads[i].IsCompletedOrStopped)
-                    Downloads.RemoveAt(i);
-            }
-            NotifyDownloadCounters();
-        }
-
-        public void NotifyDownloadCounters()
-        {
-            OnPropertyChanged(nameof(HasDownloads));
-            OnPropertyChanged(nameof(ActiveDownloadCount));
-            OnPropertyChanged(nameof(HasActiveDownloads));
         }
 
         public void ResetSettingsToDefaults()

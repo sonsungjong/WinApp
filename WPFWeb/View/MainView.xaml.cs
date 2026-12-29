@@ -39,7 +39,6 @@ namespace WPFWeb.View
         private readonly MainViewModel _viewModel;
         private readonly Stack<string> _closedTabUrls = new();
         private readonly DispatcherTimer _toastTimer;
-        private readonly DispatcherTimer _downloadPollTimer;
 
         private BrowserSession? _session;
         private CoreWebView2Environment? _environment;
@@ -75,9 +74,6 @@ namespace WPFWeb.View
                 _viewModel.ToastMessage = string.Empty;
             };
 
-            _downloadPollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-            _downloadPollTimer.Tick += (_, _) => RefreshActiveDownloads();
-
             WireViewModelEvents();
             WireChildViewEvents();
 
@@ -112,6 +108,20 @@ namespace WPFWeb.View
             };
             settingsView.OpenPrivateWindowRequested += LaunchPrivateWindow;
             settingsView.ClearBrowsingDataRequested += () => _ = ClearBrowsingDataAsync();
+            settingsView.NavigateRequested += (url, newTab) =>
+            {
+                CloseSettings();
+                if (newTab)
+                    _ = OpenNewTabAsync(url, selectTab: true);
+                else
+                    _viewModel.RequestNavigation(url);
+            };
+            settingsView.RemoveHistoryRequested += item => _viewModel.RemoveHistoryItem(item);
+            settingsView.ClearAllHistoryRequested += () =>
+            {
+                _viewModel.ClearLocalHistory();
+                ShowToast("방문 기록을 모두 비웠습니다.");
+            };
             settingsView.BrowseDownloadFolderRequested += BrowseDownloadFolder;
             settingsView.ResetDownloadFolderRequested += () =>
             {
@@ -119,11 +129,7 @@ namespace WPFWeb.View
                 ShowToast("기본 다운로드 폴더로 복원했습니다.");
             };
             settingsView.OpenDownloadFolderRequested += OpenDownloadFolder;
-            settingsView.OpenDownloadsPanelRequested += () =>
-            {
-                CloseSettings();
-                _viewModel.SidePanelMode = SidePanelMode.Downloads;
-            };
+            settingsView.OpenDownloadsPanelRequested += ToggleDownloadDialog;
             settingsView.PrintRequested += PrintActiveTab;
             settingsView.SavePdfRequested += () => _ = SaveActiveTabAsPdfAsync();
             settingsView.CaptureScreenshotRequested += () => _ = CaptureActiveTabAsync();
@@ -138,7 +144,7 @@ namespace WPFWeb.View
             settingsView.OpenLogFileRequested += OpenLogFile;
             settingsView.ResetAllSettingsRequested += ResetAllSettings;
 
-            sidePanelView.CloseRequested += () => _viewModel.SidePanelMode = SidePanelMode.None;
+            sidePanelView.CloseRequested += () => _viewModel.IsBookmarksPanelOpen = false;
             sidePanelView.NavigateRequested += (url, newTab) =>
             {
                 CloseSettings();
@@ -149,23 +155,6 @@ namespace WPFWeb.View
             };
             sidePanelView.AddCurrentBookmarkRequested += ToggleBookmarkWithToast;
             sidePanelView.RemoveBookmarkRequested += item => _viewModel.RemoveBookmark(item);
-            sidePanelView.RemoveHistoryRequested += item => _viewModel.RemoveHistoryItem(item);
-            sidePanelView.ClearAllHistoryRequested += () =>
-            {
-                _viewModel.ClearLocalHistory();
-                ShowToast("로컬 방문 기록을 모두 비웠습니다.");
-            };
-            sidePanelView.OpenDownloadRequested += OpenDownloadItem;
-            sidePanelView.ShowDownloadInFolderRequested += ShowDownloadItemInFolder;
-            sidePanelView.CancelDownloadRequested += item =>
-            {
-                try { item.Operation.Cancel(); }
-                catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
-                item.Refresh();
-                _viewModel.NotifyDownloadCounters();
-            };
-            sidePanelView.OpenDownloadFolderRequested += OpenDownloadFolder;
-            sidePanelView.ClearCompletedDownloadsRequested += () => _viewModel.ClearCompletedDownloads();
         }
 
         private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -384,6 +373,14 @@ namespace WPFWeb.View
             };
 
             core.DownloadStarting += WebView_DownloadStarting;
+
+            try
+            {
+                core.DefaultDownloadDialogCornerAlignment = CoreWebView2DefaultDownloadDialogCornerAlignment.TopRight;
+            }
+            catch (Exception ex) when (ex is NotImplementedException or COMException)
+            {
+            }
 
             core.NewWindowRequested += (_, e) =>
             {
@@ -736,11 +733,9 @@ namespace WPFWeb.View
             ApplyZoomToTab(tab, _viewModel.DefaultZoomPercent);
         }
 
-        // ===== 다운로드 처리 =====
+        // ===== 다운로드 처리 (WebView2 기본 다운로드 팝업 사용 + 매번 저장 위치 선택) =====
         private void WebView_DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
         {
-            e.Handled = true;
-            var operation = e.DownloadOperation;
             var folder = _viewModel.EffectiveDownloadFolder;
             try
             {
@@ -778,29 +773,7 @@ namespace WPFWeb.View
                 else
                 {
                     e.Cancel = true;
-                    return;
                 }
-
-                // e.DownloadOperation은 접근할 때마다 새 래퍼를 반환하므로 단일 operation 인스턴스에 구독하고 보관한다.
-                var entry = new DownloadItem(operation, e.ResultFilePath);
-                void UpdateDownload()
-                {
-                    entry.Refresh();
-                    _viewModel.NotifyDownloadCounters();
-                    if (!_viewModel.HasActiveDownloads)
-                        _downloadPollTimer.Stop();
-                }
-
-                operation.BytesReceivedChanged += (_, _) => Dispatcher.BeginInvoke(UpdateDownload);
-                operation.StateChanged += (_, _) => Dispatcher.BeginInvoke(UpdateDownload);
-                entry.Refresh();
-
-                _viewModel.AddDownload(entry);
-                if (entry.IsInProgress && !_downloadPollTimer.IsEnabled)
-                    _downloadPollTimer.Start();
-
-                if (!_viewModel.IsSettingsOpen)
-                    _viewModel.SidePanelMode = SidePanelMode.Downloads;
             }
             finally
             {
@@ -808,50 +781,23 @@ namespace WPFWeb.View
             }
         }
 
-        private void RefreshActiveDownloads()
+        private void ToggleDownloadDialog()
         {
-            var anyActive = false;
-            foreach (var item in _viewModel.Downloads)
-            {
-                if (item.IsInProgress)
-                {
-                    item.Refresh();
-                    if (item.IsInProgress)
-                        anyActive = true;
-                }
-            }
-
-            _viewModel.NotifyDownloadCounters();
-            if (!anyActive)
-                _downloadPollTimer.Stop();
-        }
-
-        private void OpenDownloadItem(DownloadItem item)
-        {
-            if (!File.Exists(item.FilePath))
+            CloseSettings();
+            var core = _viewModel.ActiveTab?.WebView.CoreWebView2;
+            if (core == null)
                 return;
 
             try
             {
-                Process.Start(new ProcessStartInfo(item.FilePath) { UseShellExecute = true });
+                if (core.IsDefaultDownloadDialogOpen)
+                    core.CloseDefaultDownloadDialog();
+                else
+                    core.OpenDefaultDownloadDialog();
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is NotImplementedException or COMException or InvalidOperationException)
             {
-                ShowToast("파일을 열 수 없습니다: " + ex.Message);
-            }
-        }
-
-        private void ShowDownloadItemInFolder(DownloadItem item)
-        {
-            if (string.IsNullOrWhiteSpace(item.FilePath))
-                return;
-
-            try
-            {
-                Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + item.FilePath + "\"") { UseShellExecute = true });
-            }
-            catch
-            {
+                ShowToast("다운로드 팝업을 열 수 없습니다.");
             }
         }
 
@@ -929,8 +875,6 @@ namespace WPFWeb.View
 
                 if (_viewModel.ClearHistory)
                     _viewModel.ClearLocalHistory(localSince);
-                if (_viewModel.ClearDownloads)
-                    _viewModel.ClearCompletedDownloads();
 
                 ShowToast("선택한 인터넷 사용 기록을 삭제했습니다.");
             }
@@ -1315,9 +1259,7 @@ namespace WPFWeb.View
 
         private void ToggleBookmark_Click(object sender, RoutedEventArgs e) => ToggleBookmarkWithToast();
         private void ResetZoom_Click(object sender, RoutedEventArgs e) => ResetActiveTabZoom();
-        private void BookmarksPanel_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleSidePanel(SidePanelMode.Bookmarks);
-        private void HistoryPanel_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleSidePanel(SidePanelMode.History);
-        private void DownloadsPanel_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleSidePanel(SidePanelMode.Downloads);
+        private void BookmarksPanel_Click(object sender, RoutedEventArgs e) => _viewModel.ToggleBookmarksPanel();
 
         private void BookmarkBarItem_Click(object sender, RoutedEventArgs e)
         {
@@ -1543,11 +1485,14 @@ namespace WPFWeb.View
                         e.Handled = true;
                         return;
                     case Key.H:
-                        _viewModel.ToggleSidePanel(SidePanelMode.History);
+                        if (_viewModel.IsSettingsOpen && _viewModel.SelectedSettingsSection == SettingsSection.History)
+                            CloseSettings();
+                        else
+                            OpenSettings(SettingsSection.History);
                         e.Handled = true;
                         return;
                     case Key.J:
-                        _viewModel.ToggleSidePanel(SidePanelMode.Downloads);
+                        ToggleDownloadDialog();
                         e.Handled = true;
                         return;
                     case Key.P:
@@ -1854,7 +1799,6 @@ namespace WPFWeb.View
         {
             Interlocked.Exchange(ref _closed, 1);
             _toastTimer.Stop();
-            _downloadPollTimer.Stop();
             CompletePendingPermission(CoreWebView2PermissionState.Default);
 
             if (_session?.Kind == BrowserProfileKind.Shared && !_isExplicitPrivateMode)

@@ -41,7 +41,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="🏠  일반 · 시작"/>
+                        <TextBlock Text="일반 · 시작"/>
                     </Button>
 
                     <Button Click="SelectAppearance_Click">
@@ -54,7 +54,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="🎨  모양 · 화면"/>
+                        <TextBlock Text="모양 · 화면"/>
                     </Button>
 
                     <Button Click="SelectPrivacy_Click">
@@ -67,7 +67,20 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="🛡  개인정보 및 보안"/>
+                        <TextBlock Text="개인정보 및 보안"/>
+                    </Button>
+
+                    <Button Click="SelectHistory_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SettingsNavButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsHistorySection}" Value="True">
+                                        <Setter Property="Tag" Value="Active"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="방문 기록"/>
                     </Button>
 
                     <Button Click="SelectDownloads_Click">
@@ -80,7 +93,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="⬇  다운로드"/>
+                        <TextBlock Text="다운로드"/>
                     </Button>
 
                     <Button Click="SelectTools_Click">
@@ -93,7 +106,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="🧰  도구 · 단축키"/>
+                        <TextBlock Text="도구 · 단축키"/>
                     </Button>
 
                     <Button Click="SelectAbout_Click">
@@ -106,7 +119,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="ℹ  정보 및 진단"/>
+                        <TextBlock Text="정보 및 진단"/>
                     </Button>
                 </StackPanel>
             </DockPanel>
@@ -383,9 +396,103 @@
                     </Border>
                 </StackPanel>
 
-                <!-- 4. 다운로드 -->
+                <!-- 4. 방문 기록 -->
+                <StackPanel Visibility="{Binding IsHistorySection, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="방문 기록" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0"
+                                         Style="{StaticResource ModernTextBoxStyle}"
+                                         Text="{Binding HistorySearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="방문 기록 검색"/>
+                                <Button Grid.Column="1" Content="전체 기록 삭제"
+                                        Style="{StaticResource DangerButtonStyle}"
+                                        Margin="8,0,0,0"
+                                        Click="ClearAllHistory_Click"/>
+                            </Grid>
+
+                            <TextBlock Text="저장된 방문 기록이 없습니다."
+                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                       Margin="2,6"
+                                       Visibility="{Binding HasHistory, Converter={StaticResource InverseBoolToVis}}"/>
+
+                            <ItemsControl ItemsSource="{Binding HistoryView}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource SurfaceBrush}"
+                                                BorderBrush="{DynamicResource BorderBrushToken}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="12,8"
+                                                Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                    <TextBlock Text="{Binding VisitedAtText}"
+                                                               Foreground="{DynamicResource SecondaryTextBrush}"
+                                                               FontSize="11.5"
+                                                               VerticalAlignment="Center"
+                                                               Margin="0,0,8,0"/>
+                                                    <Button Content="↗" Style="{StaticResource SmallIconButtonStyle}" ToolTip="새 탭에서 열기" Click="OpenHistoryNewTab_Click"/>
+                                                    <Button Content="✕" Style="{StaticResource SmallIconButtonStyle}" ToolTip="기록 삭제" Margin="2,0,0,0" Click="RemoveHistory_Click"/>
+                                                </StackPanel>
+                                                <Button Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
+                                                        HorizontalContentAlignment="Stretch"
+                                                        Click="OpenHistory_Click">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <ContentPresenter/>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding DisplayTitle}"
+                                                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                                                   FontWeight="SemiBold"
+                                                                   FontSize="13"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Url}"
+                                                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                                                   FontSize="11.5"
+                                                                   Margin="0,2,0,0"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 5. 다운로드 -->
                 <StackPanel Visibility="{Binding IsDownloadsSection, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="다운로드" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="다운로드 목록 열기 (Ctrl+J)"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Margin="0,0,8,0"
+                                        Click="OpenDownloadsPanel_Click"/>
+                                <Button Content="폴더 열기"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="OpenDownloadFolder_Click"/>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="다운로드 목록" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="진행 상태 확인, 보안 허용(유지), 파일 및 폴더 열기를 브라우저 기본 다운로드 팝업에서 볼 수 있습니다."
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
 
                     <Border Style="{StaticResource SettingsCardStyle}">
                         <StackPanel>
@@ -397,24 +504,10 @@
                                      IsReadOnly="True"
                                      Margin="0,0,0,10"/>
                             <WrapPanel>
-                                <Button Content="폴더 변경..." Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0" Click="BrowseDownloadFolder_Click"/>
-                                <Button Content="폴더 열기" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Click="OpenDownloadFolder_Click"/>
+                                <Button Content="폴더 변경..." Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Click="BrowseDownloadFolder_Click"/>
                                 <Button Content="기본값 복원" Style="{StaticResource SecondaryButtonStyle}" Click="ResetDownloadFolder_Click"/>
                             </WrapPanel>
                         </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource SettingsCardStyle}">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="다운로드 패널 열기 (Ctrl+J)"
-                                    Style="{StaticResource SecondaryButtonStyle}"
-                                    Click="OpenDownloadsPanel_Click"/>
-                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                                <TextBlock Text="최근 다운로드 항목 관리" FontWeight="SemiBold" FontSize="14"/>
-                                <TextBlock Text="진행 중인 다운로드 취소 및 완료된 파일 열기는 우측 다운로드 패널에서 할 수 있습니다."
-                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </DockPanel>
                     </Border>
                 </StackPanel>
 
@@ -486,7 +579,7 @@
                                 <TextBlock Grid.Row="8" Grid.Column="1" Text="페이지 내 텍스트 찾기" Foreground="{DynamicResource SecondaryTextBrush}"/>
 
                                 <TextBlock Grid.Row="9" Grid.Column="0" Text="Ctrl + H / Ctrl + J" FontWeight="SemiBold"/>
-                                <TextBlock Grid.Row="9" Grid.Column="1" Text="방문 기록 / 다운로드 패널" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                <TextBlock Grid.Row="9" Grid.Column="1" Text="방문 기록 (설정) / 다운로드 목록 팝업" Foreground="{DynamicResource SecondaryTextBrush}"/>
 
                                 <TextBlock Grid.Row="10" Grid.Column="0" Text="Ctrl + P / Ctrl + ," FontWeight="SemiBold"/>
                                 <TextBlock Grid.Row="10" Grid.Column="1" Text="인쇄 / 설정 열기·닫기" Foreground="{DynamicResource SecondaryTextBrush}"/>

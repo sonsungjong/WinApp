@@ -1,0 +1,578 @@
+<UserControl x:Class="WPFWeb.View.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource SurfaceBrush}"
+             Foreground="{DynamicResource PrimaryTextBrush}">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- 좌측 카테고리 사이드바 -->
+        <Border Grid.Column="0"
+                Background="{DynamicResource CardBrush}"
+                BorderBrush="{DynamicResource BorderBrushToken}"
+                BorderThickness="0,0,1,0"
+                Padding="14,16">
+            <DockPanel>
+                <Button DockPanel.Dock="Top"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Content="←  브라우저로 돌아가기"
+                        HorizontalContentAlignment="Left"
+                        Margin="0,0,0,16"
+                        Click="Close_Click"/>
+
+                <TextBlock DockPanel.Dock="Top"
+                           Text="설정"
+                           FontSize="20"
+                           FontWeight="Bold"
+                           Margin="6,0,0,14"
+                           Foreground="{DynamicResource PrimaryTextBrush}"/>
+
+                <StackPanel>
+                    <Button Click="SelectGeneral_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SettingsNavButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsGeneralSection}" Value="True">
+                                        <Setter Property="Tag" Value="Active"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="🏠  일반 · 시작"/>
+                    </Button>
+
+                    <Button Click="SelectAppearance_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SettingsNavButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsAppearanceSection}" Value="True">
+                                        <Setter Property="Tag" Value="Active"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="🎨  모양 · 화면"/>
+                    </Button>
+
+                    <Button Click="SelectPrivacy_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SettingsNavButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPrivacySection}" Value="True">
+                                        <Setter Property="Tag" Value="Active"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="🛡  개인정보 및 보안"/>
+                    </Button>
+
+                    <Button Click="SelectDownloads_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SettingsNavButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDownloadsSection}" Value="True">
+                                        <Setter Property="Tag" Value="Active"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="⬇  다운로드"/>
+                    </Button>
+
+                    <Button Click="SelectTools_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SettingsNavButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsToolsSection}" Value="True">
+                                        <Setter Property="Tag" Value="Active"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="🧰  도구 · 단축키"/>
+                    </Button>
+
+                    <Button Click="SelectAbout_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SettingsNavButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsAboutSection}" Value="True">
+                                        <Setter Property="Tag" Value="Active"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="ℹ  정보 및 진단"/>
+                    </Button>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 우측 본문 영역 -->
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid MaxWidth="780" HorizontalAlignment="Stretch" Margin="28,22,28,32">
+
+                <!-- 1. 일반 · 시작 -->
+                <StackPanel Visibility="{Binding IsGeneralSection, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="일반 · 시작" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="홈페이지" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4"/>
+                            <TextBlock Text="홈 버튼을 클릭하거나 시작 시 열릴 기본 URL을 지정합니다."
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,0,0,10"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="homepageTextBox"
+                                         Grid.Column="0"
+                                         Style="{StaticResource ModernTextBoxStyle}"
+                                         Text="{Binding Homepage, UpdateSourceTrigger=LostFocus}"
+                                         KeyDown="HomepageTextBox_KeyDown"/>
+                                <Button Grid.Column="1" Content="현재 페이지로"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Margin="8,0,0,0"
+                                        Click="SetCurrentPageAsHomepage_Click"/>
+                                <Button Grid.Column="2" Content="홈으로 이동"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Margin="8,0,0,0"
+                                        Click="GoHome_Click"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <DockPanel>
+                            <ComboBox DockPanel.Dock="Right" Width="210"
+                                      Style="{StaticResource ModernComboBoxStyle}"
+                                      ItemsSource="{Binding StartupBehaviorOptions}"
+                                      DisplayMemberPath="Label"
+                                      SelectedValuePath="Value"
+                                      SelectedValue="{Binding StartupBehavior}"/>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="시작 시 동작" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="WPFWeb을 처음 열었을 때 표시할 페이지를 선택합니다."
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <DockPanel>
+                            <ComboBox DockPanel.Dock="Right" Width="210"
+                                      Style="{StaticResource ModernComboBoxStyle}"
+                                      ItemsSource="{Binding SearchEngineOptions}"
+                                      DisplayMemberPath="Label"
+                                      SelectedValuePath="Value"
+                                      SelectedValue="{Binding SearchEngine}"/>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="주소창 기본 검색 엔진" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="{Binding SearchEnginePreview}"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right"
+                                    Content="새 프라이빗 창 열기"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Click="OpenPrivateWindow_Click"/>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="프라이빗 브라우징 (Ctrl+Shift+N)" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="방문 기록과 세션을 남기지 않는 독립된 임시 프로필 창을 엽니다."
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 2. 모양 · 화면 -->
+                <StackPanel Visibility="{Binding IsAppearanceSection, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="모양 · 화면" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <DockPanel>
+                            <ComboBox DockPanel.Dock="Right" Width="200"
+                                      Style="{StaticResource ModernComboBoxStyle}"
+                                      ItemsSource="{Binding ThemeOptions}"
+                                      DisplayMemberPath="Label"
+                                      SelectedValuePath="Value"
+                                      SelectedValue="{Binding Theme}"/>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="브라우저 테마" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="WPF UI와 웹 페이지 선호 색상(PreferredColorScheme)에 함께 적용됩니다."
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <DockPanel>
+                            <ComboBox DockPanel.Dock="Right" Width="130"
+                                      Style="{StaticResource ModernComboBoxStyle}"
+                                      ItemsSource="{Binding ZoomOptions}"
+                                      DisplayMemberPath="Label"
+                                      SelectedValuePath="Value"
+                                      SelectedValue="{Binding DefaultZoomPercent}"/>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="기본 페이지 확대/축소" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="새 탭과 현재 탭에 적용되는 기본 배율입니다. (단축키: Ctrl+±, Ctrl+0)"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,14">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding ShowHomeButton}"/>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="툴바에 홈 버튼 표시" FontWeight="SemiBold" FontSize="14"/>
+                                    <TextBlock Text="주소창 왼쪽에 홈페이지 바로가기 버튼을 표시합니다."
+                                               Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Separator Background="{DynamicResource BorderBrushToken}" Margin="0,0,0,14"/>
+
+                            <DockPanel Margin="0,0,0,14">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding ShowBookmarksBar}"/>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="북마크 바 표시" FontWeight="SemiBold" FontSize="14"/>
+                                    <TextBlock Text="주소창 아래에 자주 가는 북마크를 가로로 표시합니다."
+                                               Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Separator Background="{DynamicResource BorderBrushToken}" Margin="0,0,0,14"/>
+
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding ShowStatusBar}"/>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="하단 링크 미리보기 상태 바 표시" FontWeight="SemiBold" FontSize="14"/>
+                                    <TextBlock Text="링크 위에 마우스를 올렸을 때 이동할 주소를 좌측 하단에 표시합니다."
+                                               Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 3. 개인정보 및 보안 -->
+                <StackPanel Visibility="{Binding IsPrivacySection, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="개인정보 및 보안" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <ComboBox DockPanel.Dock="Right" Width="150"
+                                          Style="{StaticResource ModernComboBoxStyle}"
+                                          ItemsSource="{Binding ClearTimeRangeOptions}"
+                                          DisplayMemberPath="Label"
+                                          SelectedValuePath="Value"
+                                          SelectedValue="{Binding ClearTimeRange}"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="인터넷 사용 기록 삭제" FontWeight="SemiBold" FontSize="14"/>
+                                    <TextBlock Text="선택한 항목의 WebView2 프로필 데이터와 로컬 기록을 삭제합니다."
+                                               Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <WrapPanel Margin="0,4,0,12">
+                                <CheckBox Content="캐시 (디스크 · 스토리지)" Style="{StaticResource ModernCheckBoxStyle}" IsChecked="{Binding ClearCache}" Margin="0,4,18,4"/>
+                                <CheckBox Content="쿠키 및 사이트 데이터" Style="{StaticResource ModernCheckBoxStyle}" IsChecked="{Binding ClearCookies}" Margin="0,4,18,4"/>
+                                <CheckBox Content="방문 기록" Style="{StaticResource ModernCheckBoxStyle}" IsChecked="{Binding ClearHistory}" Margin="0,4,18,4"/>
+                                <CheckBox Content="다운로드 기록" Style="{StaticResource ModernCheckBoxStyle}" IsChecked="{Binding ClearDownloads}" Margin="0,4,18,4"/>
+                                <CheckBox Content="자동완성 · 비밀번호" Style="{StaticResource ModernCheckBoxStyle}" IsChecked="{Binding ClearAutofillAndPasswords}" Margin="0,4,18,4"/>
+                            </WrapPanel>
+
+                            <Button Content="선택 항목 지금 삭제"
+                                    Style="{StaticResource DangerButtonStyle}"
+                                    HorizontalAlignment="Left"
+                                    Click="ClearBrowsingData_Click"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <DockPanel>
+                            <ComboBox DockPanel.Dock="Right" Width="180"
+                                      Style="{StaticResource ModernComboBoxStyle}"
+                                      ItemsSource="{Binding TrackingPreventionOptions}"
+                                      DisplayMemberPath="Label"
+                                      SelectedValuePath="Value"
+                                      SelectedValue="{Binding TrackingPrevention}"/>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="추적 방지 수준" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="웹사이트의 크로스 사이트 추적기 차단 강도를 설정합니다."
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="자동완성 및 콘텐츠 제어" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,12"/>
+
+                            <DockPanel Margin="0,0,0,12">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding EnableAutofill}"/>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="일반 양식 자동완성 사용" FontSize="13.5"/>
+                                    <TextBlock Text="주소, 이름 등 입력 폼 자동완성 제안을 허용합니다." Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <DockPanel Margin="0,0,0,12">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding EnablePasswordAutosave}"/>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="비밀번호 자동 저장" FontSize="13.5"/>
+                                    <TextBlock Text="로그인 시 비밀번호 저장 제안을 활성화합니다." Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Separator Background="{DynamicResource BorderBrushToken}" Margin="0,0,0,12"/>
+
+                            <DockPanel Margin="0,0,0,12">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding BlockPopups}"/>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="자동 팝업 창 차단" FontSize="13.5"/>
+                                    <TextBlock Text="사용자 클릭 없이 자동으로 열리는 팝업을 차단하고 알림 바로 안내합니다." Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <DockPanel Margin="0,0,0,12">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding AskPermissionPrompts}"/>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="사이트 권한 요청 시 상단 배너로 확인" FontSize="13.5"/>
+                                    <TextBlock Text="카메라, 마이크, 위치, 알림 권한 요청을 허용/차단할 수 있게 표시합니다." Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <DockPanel Margin="0,0,0,12">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding EnableJavaScript}"/>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="JavaScript 실행 허용" FontSize="13.5"/>
+                                    <TextBlock Text="변경 사항은 다음 페이지 로드부터 반영됩니다." Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <DockPanel Margin="0,0,0,12">
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding EnableContextMenus}"/>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="웹 페이지 기본 우클릭 메뉴 허용" FontSize="13.5"/>
+                                    <TextBlock Text="복사, 검사, 뒤로가기 등 기본 컨텍스트 메뉴를 사용합니다." Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding EnableDevTools}"/>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="개발자 도구 (F12) 허용" FontSize="13.5"/>
+                                    <TextBlock Text="WebView2 DevTools 창 실행을 허용합니다." Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 4. 다운로드 -->
+                <StackPanel Visibility="{Binding IsDownloadsSection, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="다운로드" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="기본 다운로드 위치" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4"/>
+                            <TextBlock Text="파일이 자동으로 저장될 폴더입니다."
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,0,0,10"/>
+                            <TextBox Style="{StaticResource ModernTextBoxStyle}"
+                                     Text="{Binding EffectiveDownloadFolder, Mode=OneWay}"
+                                     IsReadOnly="True"
+                                     Margin="0,0,0,10"/>
+                            <WrapPanel>
+                                <Button Content="폴더 변경..." Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0" Click="BrowseDownloadFolder_Click"/>
+                                <Button Content="폴더 열기" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Click="OpenDownloadFolder_Click"/>
+                                <Button Content="기본값 복원" Style="{StaticResource SecondaryButtonStyle}" Click="ResetDownloadFolder_Click"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource ToggleSwitchStyle}" IsChecked="{Binding AskWhereToSave}"/>
+                            <StackPanel Margin="0,0,16,0">
+                                <TextBlock Text="다운로드 전 각 파일의 저장 위치 확인" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="파일을 내려받기 전에 다른 이름으로 저장 대화상자를 표시합니다."
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="다운로드 패널 열기 (Ctrl+J)"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Click="OpenDownloadsPanel_Click"/>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="최근 다운로드 항목 관리" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="진행 중인 다운로드 취소 및 완료된 파일 열기는 우측 다운로드 패널에서 할 수 있습니다."
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 5. 도구 · 단축키 -->
+                <StackPanel Visibility="{Binding IsToolsSection, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="도구 · 단축키" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="현재 페이지 빠른 도구" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,10"/>
+                            <WrapPanel>
+                                <Button Content="🖨  인쇄 (Ctrl+P)" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,8" Click="Print_Click"/>
+                                <Button Content="📄  PDF로 저장" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,8" Click="SavePdf_Click"/>
+                                <Button Content="📷  화면 캡처 (PNG)" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,8" Click="CaptureScreenshot_Click"/>
+                                <Button Content="🔍  페이지 내 찾기 (Ctrl+F)" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,8" Click="OpenFindBar_Click"/>
+                                <Button Content="🛠  개발자 도구 (F12)" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,8" Click="OpenDevTools_Click"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="키보드 단축키 안내" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,10"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                    <RowDefinition Height="28"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Ctrl + T / Ctrl + W" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="새 탭 열기 / 현재 탭 닫기" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl + Shift + T" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="방금 닫은 탭 다시 열기" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl + Tab" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="다음 탭 전환 (Shift 추가 시 이전 탭)" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Ctrl + Shift + N" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="새 프라이빗 창 열기" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Ctrl + L / Alt + D" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="주소창 포커스 및 전체 선택" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Alt + ← / Alt + →" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="뒤로 / 앞으로 이동" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="F5 / Ctrl + R" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="6" Grid.Column="1" Text="새로고침" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="Ctrl + + / - / 0" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="7" Grid.Column="1" Text="페이지 확대 / 축소 / 기본 배율 복원" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="8" Grid.Column="0" Text="Ctrl + F" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="8" Grid.Column="1" Text="페이지 내 텍스트 찾기" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="9" Grid.Column="0" Text="Ctrl + D / H / J" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="9" Grid.Column="1" Text="북마크 토글 / 방문 기록 / 다운로드 패널" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="10" Grid.Column="0" Text="Ctrl + P / Ctrl + ," FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="10" Grid.Column="1" Text="인쇄 / 설정 열기·닫기" Foreground="{DynamicResource SecondaryTextBrush}"/>
+
+                                <TextBlock Grid.Row="11" Grid.Column="0" Text="F11 / F12" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Row="11" Grid.Column="1" Text="전체 화면 전환 / 개발자 도구 열기" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 6. 정보 및 진단 -->
+                <StackPanel Visibility="{Binding IsAboutSection, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="정보 및 진단" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="WPF Web Browser" FontSize="17" FontWeight="Bold"/>
+                            <TextBlock Margin="0,4,0,12" Foreground="{DynamicResource SecondaryTextBrush}">
+                                <Run Text="앱 버전: "/>
+                                <Run Text="{Binding AppVersion, Mode=OneWay}" FontWeight="SemiBold"/>
+                            </TextBlock>
+
+                            <Grid Margin="0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="140"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="26"/>
+                                    <RowDefinition Height="26"/>
+                                    <RowDefinition Height="26"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="WebView2 런타임" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding WebViewRuntimeVersion}" FontWeight="SemiBold"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="런타임 모드" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RuntimeKindText}"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="프로필 상태" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ProfileKindText}"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="프로필 폴더" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,0,0"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ProfileFolderPath}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="설정 저장 폴더" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,6,0,0"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DataFolderPath}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </Grid>
+
+                            <WrapPanel Margin="0,14,0,0">
+                                <Button Content="프로필 폴더 열기" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Click="OpenProfileFolder_Click"/>
+                                <Button Content="설정 폴더 열기" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Click="OpenDataFolder_Click"/>
+                                <Button Content="로그 파일 열기" Style="{StaticResource SecondaryButtonStyle}" Click="OpenLogFile_Click"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsCardStyle}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="기본값으로 초기화"
+                                    Style="{StaticResource DangerButtonStyle}"
+                                    Click="ResetAllSettings_Click"/>
+                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                <TextBlock Text="모든 설정 초기화" FontWeight="SemiBold" FontSize="14"/>
+                                <TextBlock Text="홈페이지, 테마, 검색 엔진 및 개인정보 옵션을 초기 상태로 되돌립니다. (북마크는 유지됩니다)"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

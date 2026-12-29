@@ -26,7 +26,9 @@ namespace WPFWeb
 
         private void Application_Startup(object sender, StartupEventArgs e)
         {
-            var mainView = new MainView(NavigationAddress.FromArguments(e.Args));
+            var initialUrl = NavigationAddress.FromArguments(e.Args);
+            var isPrivate = NavigationAddress.HasPrivateFlag(e.Args);
+            var mainView = new MainView(initialUrl, isPrivate);
             mainView.Show();
         }
 

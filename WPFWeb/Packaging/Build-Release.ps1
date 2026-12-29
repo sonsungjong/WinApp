@@ -170,7 +170,7 @@ if (-not $SkipInstall) {
         if (-not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\WPFWeb\WebView2Runtime\msedgewebview2.exe'))) {
             throw 'The installed app is missing the bundled WebView2 runtime.'
         }
-        $desktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) 'WPF Web Browser.lnk'
+        $desktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) 'WPFWeb.lnk'
         if (-not (Test-Path -LiteralPath $desktopLink)) { throw "Desktop shortcut was not created: $desktopLink" }
         if (-not $SkipLaunch) {
             Write-Host 'Checking two windows from the installed copy'

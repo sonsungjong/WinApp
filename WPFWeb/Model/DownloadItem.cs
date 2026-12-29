@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 using WPFWeb.ViewModel;
 
@@ -17,11 +18,13 @@ namespace WPFWeb.Model
         private bool _canShow;
         private bool _canCancel;
 
-        public DownloadItem(CoreWebView2DownloadOperation operation)
+        public DownloadItem(CoreWebView2DownloadOperation operation, string? initialFilePath = null)
         {
             Operation = operation;
             Uri = operation.Uri ?? string.Empty;
-            _filePath = operation.ResultFilePath ?? string.Empty;
+            _filePath = !string.IsNullOrWhiteSpace(initialFilePath)
+                ? initialFilePath
+                : (operation.ResultFilePath ?? string.Empty);
             _name = string.IsNullOrWhiteSpace(_filePath) ? Uri : Path.GetFileName(_filePath);
             Refresh();
         }
@@ -87,13 +90,33 @@ namespace WPFWeb.Model
 
         public void Refresh()
         {
-            if (!string.IsNullOrWhiteSpace(Operation.ResultFilePath))
+            CoreWebView2DownloadState state;
+            long bytesReceived;
+            ulong? totalBytes;
+
+            try
             {
-                FilePath = Operation.ResultFilePath;
-                Name = Path.GetFileName(FilePath);
+                if (!string.IsNullOrWhiteSpace(Operation.ResultFilePath))
+                {
+                    FilePath = Operation.ResultFilePath;
+                    Name = Path.GetFileName(FilePath);
+                }
+
+                state = Operation.State;
+                bytesReceived = Operation.BytesReceived;
+                totalBytes = Operation.TotalBytesToReceive;
+            }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException)
+            {
+                IsInProgress = false;
+                IsIndeterminate = false;
+                CanCancel = false;
+                CanOpen = !string.IsNullOrWhiteSpace(FilePath) && File.Exists(FilePath);
+                CanShow = !string.IsNullOrWhiteSpace(FilePath);
+                OnPropertyChanged(nameof(IsCompletedOrStopped));
+                return;
             }
 
-            var state = Operation.State;
             IsInProgress = state == CoreWebView2DownloadState.InProgress;
             CanCancel = IsInProgress;
             CanOpen = state == CoreWebView2DownloadState.Completed && !string.IsNullOrWhiteSpace(FilePath) && File.Exists(FilePath);
@@ -101,18 +124,17 @@ namespace WPFWeb.Model
 
             if (IsInProgress)
             {
-                var total = Operation.TotalBytesToReceive;
-                if (total is > 0)
+                if (totalBytes is > 0)
                 {
                     IsIndeterminate = false;
-                    ProgressPercent = Math.Clamp(Operation.BytesReceived * 100.0 / total.Value, 0, 100);
+                    ProgressPercent = Math.Clamp(bytesReceived * 100.0 / totalBytes.Value, 0, 100);
                 }
                 else
                 {
                     IsIndeterminate = true;
                     ProgressPercent = 0;
                 }
-                Status = FormatProgress(Operation.BytesReceived, total);
+                Status = FormatProgress(bytesReceived, totalBytes);
             }
             else if (state == CoreWebView2DownloadState.Completed)
             {
@@ -153,4 +175,3 @@ namespace WPFWeb.Model
         }
     }
 }
-

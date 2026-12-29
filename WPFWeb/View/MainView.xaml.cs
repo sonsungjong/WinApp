@@ -25,8 +25,13 @@ namespace WPFWeb.View
     {
         private const int DwmWindowCornerPreference = 33;
         private const int DwmWindowCornerRound = 2;
+        private const int WmGetMinMaxInfo = 0x0024;
         private const int WmNcCalcSize = 0x0083;
         private const uint MonitorDefaultToNearest = 2;
+        private const uint SwpNoZOrder = 0x0004;
+        private const uint SwpFrameChanged = 0x0020;
+        private const uint SwpShowWindow = 0x0040;
+        private static readonly IntPtr HwndTop = IntPtr.Zero;
 
         private readonly string? _commandLineUrl;
         private readonly bool _isExplicitPrivateMode;
@@ -34,6 +39,7 @@ namespace WPFWeb.View
         private readonly MainViewModel _viewModel;
         private readonly Stack<string> _closedTabUrls = new();
         private readonly DispatcherTimer _toastTimer;
+        private readonly DispatcherTimer _downloadPollTimer;
 
         private BrowserSession? _session;
         private CoreWebView2Environment? _environment;
@@ -42,6 +48,10 @@ namespace WPFWeb.View
         private int _closed;
         private int _released;
         private WindowState _restoreState;
+        private Win32Rect _restoreRect;
+        private bool _hasRestoreRect;
+        private Thickness _restoreBorderThickness = new(1.5);
+        private ResizeMode _restoreResizeMode = ResizeMode.CanResizeWithGrip;
         private IntPtr _windowHandle;
 
         public MainView()
@@ -64,6 +74,9 @@ namespace WPFWeb.View
                 _toastTimer.Stop();
                 _viewModel.ToastMessage = string.Empty;
             };
+
+            _downloadPollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            _downloadPollTimer.Tick += (_, _) => RefreshActiveDownloads();
 
             WireViewModelEvents();
             WireChildViewEvents();
@@ -144,7 +157,13 @@ namespace WPFWeb.View
             };
             sidePanelView.OpenDownloadRequested += OpenDownloadItem;
             sidePanelView.ShowDownloadInFolderRequested += ShowDownloadItemInFolder;
-            sidePanelView.CancelDownloadRequested += item => item.Operation.Cancel();
+            sidePanelView.CancelDownloadRequested += item =>
+            {
+                try { item.Operation.Cancel(); }
+                catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
+                item.Refresh();
+                _viewModel.NotifyDownloadCounters();
+            };
             sidePanelView.OpenDownloadFolderRequested += OpenDownloadFolder;
             sidePanelView.ClearCompletedDownloadsRequested += () => _viewModel.ClearCompletedDownloads();
         }
@@ -721,6 +740,7 @@ namespace WPFWeb.View
         private void WebView_DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
         {
             e.Handled = true;
+            var operation = e.DownloadOperation;
             var folder = _viewModel.EffectiveDownloadFolder;
             try
             {
@@ -736,73 +756,74 @@ namespace WPFWeb.View
                 ? Path.GetFileName(e.ResultFilePath)
                 : "download";
 
-            if (_viewModel.AskWhereToSave)
+            var deferral = e.GetDeferral();
+            try
             {
-                var deferral = e.GetDeferral();
-                try
+                var ext = Path.GetExtension(suggestedName);
+                var dialog = new SaveFileDialog
                 {
-                    var dialog = new SaveFileDialog
-                    {
-                        InitialDirectory = folder,
-                        FileName = suggestedName,
-                        Title = "다운로드 파일 저장 위치 선택"
-                    };
+                    InitialDirectory = folder,
+                    FileName = suggestedName,
+                    DefaultExt = ext,
+                    Filter = string.IsNullOrEmpty(ext)
+                        ? "모든 파일 (*.*)|*.*"
+                        : $"{ext.TrimStart('.').ToUpperInvariant()} 파일 (*{ext})|*{ext}|모든 파일 (*.*)|*.*",
+                    Title = "다운로드 파일 저장 위치 선택"
+                };
 
-                    if (dialog.ShowDialog(this) == true)
-                    {
-                        e.ResultFilePath = dialog.FileName;
-                    }
-                    else
-                    {
-                        e.Cancel = true;
-                        deferral.Complete();
-                        return;
-                    }
-                }
-                finally
+                if (dialog.ShowDialog(this) == true)
                 {
-                    deferral.Complete();
+                    e.ResultFilePath = dialog.FileName;
                 }
-            }
-            else
-            {
-                var targetPath = GetUniqueFilePath(Path.Combine(folder, suggestedName));
-                e.ResultFilePath = targetPath;
-            }
+                else
+                {
+                    e.Cancel = true;
+                    return;
+                }
 
-            var entry = new DownloadItem(e.DownloadOperation);
-            e.DownloadOperation.BytesReceivedChanged += (_, _) => Dispatcher.BeginInvoke(() =>
-            {
-                entry.Refresh();
-                _viewModel.NotifyDownloadCounters();
-            });
-            e.DownloadOperation.StateChanged += (_, _) => Dispatcher.BeginInvoke(() =>
-            {
-                entry.Refresh();
-                _viewModel.NotifyDownloadCounters();
-            });
+                // e.DownloadOperation은 접근할 때마다 새 래퍼를 반환하므로 단일 operation 인스턴스에 구독하고 보관한다.
+                var entry = new DownloadItem(operation, e.ResultFilePath);
+                void UpdateDownload()
+                {
+                    entry.Refresh();
+                    _viewModel.NotifyDownloadCounters();
+                    if (!_viewModel.HasActiveDownloads)
+                        _downloadPollTimer.Stop();
+                }
 
-            _viewModel.AddDownload(entry);
-            if (!_viewModel.IsSettingsOpen)
-                _viewModel.SidePanelMode = SidePanelMode.Downloads;
+                operation.BytesReceivedChanged += (_, _) => Dispatcher.BeginInvoke(UpdateDownload);
+                operation.StateChanged += (_, _) => Dispatcher.BeginInvoke(UpdateDownload);
+                entry.Refresh();
+
+                _viewModel.AddDownload(entry);
+                if (entry.IsInProgress && !_downloadPollTimer.IsEnabled)
+                    _downloadPollTimer.Start();
+
+                if (!_viewModel.IsSettingsOpen)
+                    _viewModel.SidePanelMode = SidePanelMode.Downloads;
+            }
+            finally
+            {
+                deferral.Complete();
+            }
         }
 
-        private static string GetUniqueFilePath(string path)
+        private void RefreshActiveDownloads()
         {
-            if (!File.Exists(path))
-                return path;
-
-            var dir = Path.GetDirectoryName(path) ?? string.Empty;
-            var name = Path.GetFileNameWithoutExtension(path);
-            var ext = Path.GetExtension(path);
-            for (var i = 1; i < 1000; i++)
+            var anyActive = false;
+            foreach (var item in _viewModel.Downloads)
             {
-                var candidate = Path.Combine(dir, $"{name} ({i}){ext}");
-                if (!File.Exists(candidate))
-                    return candidate;
+                if (item.IsInProgress)
+                {
+                    item.Refresh();
+                    if (item.IsInProgress)
+                        anyActive = true;
+                }
             }
 
-            return path;
+            _viewModel.NotifyDownloadCounters();
+            if (!anyActive)
+                _downloadPollTimer.Stop();
         }
 
         private void OpenDownloadItem(DownloadItem item)
@@ -1521,10 +1542,6 @@ namespace WPFWeb.View
                         OpenFindBar();
                         e.Handled = true;
                         return;
-                    case Key.D:
-                        ToggleBookmarkWithToast();
-                        e.Handled = true;
-                        return;
                     case Key.H:
                         _viewModel.ToggleSidePanel(SidePanelMode.History);
                         e.Handled = true;
@@ -1586,19 +1603,84 @@ namespace WPFWeb.View
             if (!_isFullScreen)
             {
                 _restoreState = WindowState;
+                _restoreBorderThickness = mainBorder.BorderThickness;
+                _restoreResizeMode = ResizeMode;
+                if (_windowHandle != IntPtr.Zero && _restoreState == WindowState.Normal)
+                {
+                    _hasRestoreRect = GetWindowRect(_windowHandle, out _restoreRect);
+                }
+                else
+                {
+                    _hasRestoreRect = false;
+                }
+
+                _isFullScreen = true;
                 titleBarRow.Height = new GridLength(0);
                 navigationBarRow.Height = new GridLength(0);
                 bookmarksBarRow.Height = new GridLength(0);
-                WindowState = WindowState.Maximized;
-                _isFullScreen = true;
+                mainBorder.BorderThickness = new Thickness(0);
+                ResizeMode = ResizeMode.NoResize;
+
+                if (WindowState == WindowState.Maximized)
+                {
+                    ApplyMonitorBoundsToWindow(useFullMonitor: true);
+                }
+                else
+                {
+                    WindowState = WindowState.Maximized;
+                    ApplyMonitorBoundsToWindow(useFullMonitor: true);
+                }
                 return;
             }
 
+            _isFullScreen = false;
             titleBarRow.Height = new GridLength(38);
             navigationBarRow.Height = new GridLength(46);
             bookmarksBarRow.Height = GridLength.Auto;
-            WindowState = _restoreState == WindowState.Maximized ? WindowState.Normal : _restoreState;
-            _isFullScreen = false;
+            mainBorder.BorderThickness = _restoreBorderThickness;
+            ResizeMode = _restoreResizeMode;
+
+            if (_restoreState == WindowState.Maximized)
+            {
+                WindowState = WindowState.Maximized;
+                ApplyMonitorBoundsToWindow(useFullMonitor: false);
+            }
+            else
+            {
+                WindowState = _restoreState;
+                if (_hasRestoreRect && _windowHandle != IntPtr.Zero)
+                {
+                    _ = SetWindowPos(
+                        _windowHandle,
+                        IntPtr.Zero,
+                        _restoreRect.left,
+                        _restoreRect.top,
+                        _restoreRect.right - _restoreRect.left,
+                        _restoreRect.bottom - _restoreRect.top,
+                        SwpNoZOrder | SwpFrameChanged | SwpShowWindow);
+                }
+            }
+        }
+
+        private void ApplyMonitorBoundsToWindow(bool useFullMonitor)
+        {
+            if (_windowHandle == IntPtr.Zero)
+                return;
+
+            var monitor = MonitorFromWindow(_windowHandle, MonitorDefaultToNearest);
+            var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+            if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
+                return;
+
+            var target = useFullMonitor ? info.rcMonitor : info.rcWork;
+            _ = SetWindowPos(
+                _windowHandle,
+                useFullMonitor ? HwndTop : IntPtr.Zero,
+                target.left,
+                target.top,
+                target.right - target.left,
+                target.bottom - target.top,
+                (useFullMonitor ? 0u : SwpNoZOrder) | SwpFrameChanged | SwpShowWindow);
         }
 
         private void OnWindowStateChanged(object? sender, EventArgs e)
@@ -1702,17 +1784,35 @@ namespace WPFWeb.View
 
         private IntPtr RemoveSystemCaption(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
+            if (msg == WmGetMinMaxInfo && lParam != IntPtr.Zero)
+            {
+                var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+                var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+                if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
+                {
+                    var mmi = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+                    var target = _isFullScreen ? info.rcMonitor : info.rcWork;
+                    mmi.ptMaxPosition.x = target.left - info.rcMonitor.left;
+                    mmi.ptMaxPosition.y = target.top - info.rcMonitor.top;
+                    mmi.ptMaxSize.x = target.right - target.left;
+                    mmi.ptMaxSize.y = target.bottom - target.top;
+                    Marshal.StructureToPtr(mmi, lParam, true);
+                    handled = true;
+                }
+                return IntPtr.Zero;
+            }
+
             if (msg != WmNcCalcSize || wParam == IntPtr.Zero)
                 return IntPtr.Zero;
 
-            if (WindowState == WindowState.Maximized)
+            if (_isFullScreen || WindowState == WindowState.Maximized)
             {
                 var parameters = Marshal.PtrToStructure<NcCalcSizeParams>(lParam);
                 var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
                 var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
                 if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
                 {
-                    parameters.rgrc0 = info.rcWork;
+                    parameters.rgrc0 = _isFullScreen ? info.rcMonitor : info.rcWork;
                     Marshal.StructureToPtr(parameters, lParam, false);
                 }
             }
@@ -1754,6 +1854,7 @@ namespace WPFWeb.View
         {
             Interlocked.Exchange(ref _closed, 1);
             _toastTimer.Stop();
+            _downloadPollTimer.Stop();
             CompletePendingPermission(CoreWebView2PermissionState.Default);
 
             if (_session?.Kind == BrowserProfileKind.Shared && !_isExplicitPrivateMode)
@@ -1788,10 +1889,33 @@ namespace WPFWeb.View
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
         [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hwnd, out Win32Rect rect);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo info);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Win32Point
+        {
+            public int x;
+            public int y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MinMaxInfo
+        {
+            public Win32Point ptReserved;
+            public Win32Point ptMaxSize;
+            public Win32Point ptMaxPosition;
+            public Win32Point ptMinTrackSize;
+            public Win32Point ptMaxTrackSize;
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct Win32Rect

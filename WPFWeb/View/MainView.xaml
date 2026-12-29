@@ -379,45 +379,36 @@
                     BorderBrush="{DynamicResource BorderBrushToken}"
                     BorderThickness="0,0,0,1"
                     Padding="10,4"
-                    Visibility="{Binding ShowBookmarksBar, Converter={StaticResource BoolToVis}}">
-                <Grid>
-                    <TextBlock Text="북마크 바 — 주소창 우측 ☆ 버튼 또는 Ctrl+D로 즐겨찾기를 추가하세요."
-                               Foreground="{DynamicResource SecondaryTextBrush}"
-                               FontSize="11.5"
-                               VerticalAlignment="Center"
-                               Visibility="{Binding HasBookmarks, Converter={StaticResource InverseBoolToVis}}"/>
-
-                    <ScrollViewer HorizontalScrollBarVisibility="Hidden"
-                                  VerticalScrollBarVisibility="Disabled"
-                                  Visibility="{Binding HasBookmarks, Converter={StaticResource BoolToVis}}">
-                        <ItemsControl ItemsSource="{Binding Bookmarks}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource BookmarkPillButtonStyle}"
-                                            ToolTip="{Binding Url}"
-                                            Click="BookmarkBarItem_Click"
-                                            MouseDown="BookmarkBarItem_MouseDown">
-                                        <Button.ContextMenu>
-                                            <ContextMenu>
-                                                <MenuItem Header="새 탭에서 열기" Click="BookmarkBarOpenNewTab_Click"/>
-                                                <MenuItem Header="북마크 삭제" Click="BookmarkBarRemove_Click"/>
-                                            </ContextMenu>
-                                        </Button.ContextMenu>
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="★" Foreground="#F59E0B" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding DisplayTitle}" TextTrimming="CharacterEllipsis" MaxWidth="140"/>
-                                        </StackPanel>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Grid>
+                    Visibility="{Binding IsBookmarksBarVisible, Converter={StaticResource BoolToVis}}">
+                <ScrollViewer HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding Bookmarks}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource BookmarkPillButtonStyle}"
+                                        ToolTip="{Binding Url}"
+                                        Click="BookmarkBarItem_Click"
+                                        MouseDown="BookmarkBarItem_MouseDown">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="새 탭에서 열기" Click="BookmarkBarOpenNewTab_Click"/>
+                                            <MenuItem Header="북마크 삭제" Click="BookmarkBarRemove_Click"/>
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="★" Foreground="#F59E0B" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding DisplayTitle}" TextTrimming="CharacterEllipsis" MaxWidth="140"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
             </Border>
 
             <!-- Row 3: 로딩 프로그레스 바 -->

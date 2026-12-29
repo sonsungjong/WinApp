@@ -273,7 +273,7 @@ try {
     Add-MsiRow 'Registry' @('InstallDirectory', -1, 'Software\WPFWeb\Installer', 'InstallDirectory', '[INSTALLFOLDER]', 'StartMenu')
     Add-MsiRow 'Registry' @('DesktopChoice', -1, 'Software\WPFWeb\Installer', 'DesktopShortcut', '[WPF_DESKTOP_STATE]', 'StartMenu')
     Add-MsiRow 'Shortcut' @(
-        'AppShortcut', 'AppMenuFolder', 'WPFWEB|WPF Web Browser', 'StartMenu',
+        'AppShortcut', 'AppMenuFolder', 'WPFWEB|WPFWeb', 'StartMenu',
         '[INSTALLFOLDER]WPFWeb.exe', $null, $Config.Description, $null, 'AppIcon', 0, 1, 'INSTALLFOLDER', $null, $null, $null, $null)
     Add-MsiRow 'RemoveFile' @('RemoveAppMenu', 'StartMenu', $null, 'AppMenuFolder', 2)
 
@@ -281,7 +281,7 @@ try {
     Add-MsiRow 'FeatureComponents' @('MainFeature', 'DesktopShortcut')
     Add-MsiRow 'Registry' @('DesktopMarker', -1, 'Software\WPFWeb\Installer', 'DesktopShortcutInstalled', '#1', 'DesktopShortcut')
     Add-MsiRow 'Shortcut' @(
-        'DesktopShortcut', 'DesktopFolder', 'WPFWEB|WPF Web Browser', 'DesktopShortcut',
+        'DesktopShortcut', 'DesktopFolder', 'WPFWEB|WPFWeb', 'DesktopShortcut',
         '[INSTALLFOLDER]WPFWeb.exe', $null, $Config.Description, $null, 'AppIcon', 0, 1, 'INSTALLFOLDER', $null, $null, $null, $null)
     Add-MsiRow 'AppSearch' @('WPF_PREVIOUS_INSTALLFOLDER', 'PreviousInstallLocation')
     Add-MsiRow 'RegLocator' @('PreviousInstallLocation', 1, 'Software\WPFWeb\Installer', 'InstallDirectory', 18)
@@ -309,8 +309,8 @@ try {
     Add-MsiStream '_Streams' 'payload.cab' (Join-Path $cabDirectory 'payload.cab')
     Add-MsiRow 'Upgrade' @($Config.MsiUpgradeCode, $null, $productVersion, $null, 1, 'ALL', 'OLDPRODUCTS')
     Add-MsiRow 'Upgrade' @($Config.MsiUpgradeCode, $productVersion, $null, $null, 258, $null, 'NEWERPRODUCTS')
-    Add-MsiRow 'LaunchCondition' @('Installed OR VersionNT64 >= 603', 'WPF Web Browser requires 64-bit Windows 10 or later.')
-    Add-MsiRow 'LaunchCondition' @('Installed OR NOT NEWERPRODUCTS', 'A newer version of WPF Web Browser is already installed.')
+    Add-MsiRow 'LaunchCondition' @('Installed OR VersionNT64 >= 603', 'WPFWeb requires 64-bit Windows 10 or later.')
+    Add-MsiRow 'LaunchCondition' @('Installed OR NOT NEWERPRODUCTS', 'A newer version of WPFWeb is already installed.')
     Add-MsiRow 'CustomAction' @('SetArpInstallLocation', 51, 'ARPINSTALLLOCATION', '[INSTALLFOLDER]', $null)
 
     $userContext = '(NOT ALLUSERS OR (ALLUSERS = "2" AND MSIINSTALLPERUSER = "1"))'

@@ -37,7 +37,7 @@ namespace WPFWeb
             BrowserLog.Write(e.Exception.ToString());
             MessageBox.Show(
                 e.Exception.Message,
-                "WPF Web Browser",
+                "WPFWeb",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             e.Handled = true;

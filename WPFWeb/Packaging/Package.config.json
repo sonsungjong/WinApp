@@ -1,5 +1,5 @@
 {
-  "DisplayName": "WPF Web Browser",
+  "DisplayName": "WPFWeb",
   "Description": "WPF web browser. The installer includes the .NET runtime and a fixed WebView2 runtime for computers that have no internet access.",
   "Manufacturer": "WinApp",
   "InstallFolderName": "WPFWeb",

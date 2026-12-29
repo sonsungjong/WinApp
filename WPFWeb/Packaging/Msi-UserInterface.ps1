@@ -33,7 +33,7 @@ function Add-UiDialog($Name, $Heading, $Description, $First, $Default, $Cancel, 
     Add-UiControl $Name 'BottomLine' 'Line' 0 237 410 1 $null $null
 }
 
-Add-UiDialog 'ScopeDlg' 'Choose who can use this app' 'Choose who will use WPF Web Browser.' 'Scope' 'Next' 'Cancel'
+Add-UiDialog 'ScopeDlg' 'Choose who can use this app' 'Choose who will use WPFWeb.' 'Scope' 'Next' 'Cancel'
 Add-UiControl 'ScopeDlg' 'Scope' 'RadioButtonGroup' 24 86 360 65 'WPF_SETUP_SCOPE' $null 'Next'
 Add-MsiRow 'RadioButton' @('WPF_SETUP_SCOPE', 1, 'user', 0, 0, 350, 22, 'Only for me', $null)
 Add-MsiRow 'RadioButton' @('WPF_SETUP_SCOPE', 2, 'machine', 0, 33, 350, 22, 'Everyone on this computer', $null)
@@ -76,7 +76,7 @@ Add-UiEvent 'BrowseDlg' 'Cancel' '[INSTALLFOLDER]' '[WPF_OLD_INSTALLFOLDER]'
 Add-UiEvent 'BrowseDlg' 'Cancel' 'SetTargetPath' 'INSTALLFOLDER' '1' 2
 Add-UiEvent 'BrowseDlg' 'Cancel' 'EndDialog' 'Return' '1' 3
 
-Add-UiDialog 'MaintenanceDlg' 'Change installation' 'Repair or remove the installed WPF Web Browser.' 'Repair' 'Repair' 'Cancel'
+Add-UiDialog 'MaintenanceDlg' 'Change installation' 'Repair or remove the installed WPFWeb.' 'Repair' 'Repair' 'Cancel'
 Add-UiControl 'MaintenanceDlg' 'Repair' 'PushButton' 24 100 170 28 $null 'Repair' 'Remove'
 Add-UiControl 'MaintenanceDlg' 'Remove' 'PushButton' 216 100 170 28 $null 'Remove' 'Cancel'
 Add-UiControl 'MaintenanceDlg' 'Cancel' 'PushButton' 322 249 72 20 $null 'Cancel' 'Repair'

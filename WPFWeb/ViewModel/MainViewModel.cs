@@ -56,7 +56,7 @@ namespace WPFWeb.ViewModel
 
         private BrowserTabItem? _activeTab;
         private string _addressBarText = string.Empty;
-        private string _titleText = "WPF Web Browser";
+        private string _titleText = "WPFWeb";
         private bool _canGoBack;
         private bool _canGoForward;
         private bool _isLoading;
@@ -329,7 +329,7 @@ namespace WPFWeb.ViewModel
         }
 
         public string BookmarkStarIcon => IsCurrentPageBookmarked ? "★" : "☆";
-        public string BookmarkStarTooltip => IsCurrentPageBookmarked ? "북마크 제거 (Ctrl+D)" : "현재 페이지 북마크 추가 (Ctrl+D)";
+        public string BookmarkStarTooltip => IsCurrentPageBookmarked ? "북마크 제거" : "현재 페이지 북마크 추가";
 
         // 사이드 패널
         public SidePanelMode SidePanelMode
@@ -575,9 +575,12 @@ namespace WPFWeb.ViewModel
                 if (_settings.ShowBookmarksBar == value) return;
                 _settings.ShowBookmarksBar = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsBookmarksBarVisible));
                 SaveSettings();
             }
         }
+
+        public bool IsBookmarksBarVisible => ShowBookmarksBar && HasBookmarks;
 
         public bool ShowStatusBar
         {
@@ -710,18 +713,6 @@ namespace WPFWeb.ViewModel
 
         public string EffectiveDownloadFolder => _settings.GetEffectiveDownloadFolder();
 
-        public bool AskWhereToSave
-        {
-            get => _settings.AskWhereToSave;
-            set
-            {
-                if (_settings.AskWhereToSave == value) return;
-                _settings.AskWhereToSave = value;
-                OnPropertyChanged();
-                SaveSettings();
-            }
-        }
-
         // 인터넷 사용 기록 삭제 옵션
         public bool ClearCache { get => _clearCache; set => SetField(ref _clearCache, value); }
         public bool ClearCookies { get => _clearCookies; set => SetField(ref _clearCookies, value); }
@@ -816,7 +807,7 @@ namespace WPFWeb.ViewModel
         {
             if (_activeTab == null)
             {
-                TitleText = IsExplicitPrivateMode ? "WPF Web Browser (프라이빗)" : "WPF Web Browser";
+                TitleText = IsExplicitPrivateMode ? "WPFWeb (프라이빗)" : "WPFWeb";
                 AddressBarText = string.Empty;
                 CanGoBack = false;
                 CanGoForward = false;
@@ -827,7 +818,7 @@ namespace WPFWeb.ViewModel
             }
             else
             {
-                var baseTitle = string.IsNullOrWhiteSpace(_activeTab.Title) ? "WPF Web Browser" : _activeTab.Title;
+                var baseTitle = string.IsNullOrWhiteSpace(_activeTab.Title) ? "WPFWeb" : _activeTab.Title;
                 TitleText = IsExplicitPrivateMode ? baseTitle + " - 프라이빗" : baseTitle;
                 AddressBarText = _activeTab.Url;
                 CanGoBack = _activeTab.CanGoBack;
@@ -1003,7 +994,7 @@ namespace WPFWeb.ViewModel
             switch (e.PropertyName)
             {
                 case nameof(BrowserTabItem.Title):
-                    var baseTitle = string.IsNullOrWhiteSpace(_activeTab.Title) ? "WPF Web Browser" : _activeTab.Title;
+                    var baseTitle = string.IsNullOrWhiteSpace(_activeTab.Title) ? "WPFWeb" : _activeTab.Title;
                     TitleText = IsExplicitPrivateMode ? baseTitle + " - 프라이빗" : baseTitle;
                     break;
                 case nameof(BrowserTabItem.Url):
@@ -1071,6 +1062,7 @@ namespace WPFWeb.ViewModel
         {
             _dataStore.SaveBookmarks(Bookmarks);
             OnPropertyChanged(nameof(HasBookmarks));
+            OnPropertyChanged(nameof(IsBookmarksBarVisible));
             BookmarksView.Refresh();
         }
 

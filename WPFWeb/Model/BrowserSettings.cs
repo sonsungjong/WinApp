@@ -63,7 +63,6 @@ namespace WPFWeb.Model
 
         // 다운로드
         public string DownloadFolder { get; set; } = string.Empty;
-        public bool AskWhereToSave { get; set; } = false;
 
         public string GetEffectiveDownloadFolder()
         {

@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -24,7 +25,20 @@ namespace WPFWeb.View
     public partial class MainView : Window
     {
         private const int DwmWindowCornerPreference = 33;
+        private const int DwmWindowCornerDoNotRound = 1;
         private const int DwmWindowCornerRound = 2;
+        private const int GwlStyle = -16;
+        private const int GwlExStyle = -20;
+        private const long WsCaption = 0x00C00000L;
+        private const long WsThickFrame = 0x00040000L;
+        private const long WsMinimizeBox = 0x00020000L;
+        private const long WsMaximizeBox = 0x00010000L;
+        private const long WsSysMenu = 0x00080000L;
+        private const long WsMaximize = 0x01000000L;
+        private const long WsExDlgModalFrame = 0x00000001L;
+        private const long WsExWindowEdge = 0x00000100L;
+        private const long WsExClientEdge = 0x00000200L;
+        private const long WsExStaticEdge = 0x00020000L;
         private const int WmGetMinMaxInfo = 0x0024;
         private const int WmNcCalcSize = 0x0083;
         private const uint MonitorDefaultToNearest = 2;
@@ -32,6 +46,7 @@ namespace WPFWeb.View
         private const uint SwpFrameChanged = 0x0020;
         private const uint SwpShowWindow = 0x0040;
         private static readonly IntPtr HwndTop = IntPtr.Zero;
+        private static readonly Guid ClsidTaskbarList = new("56FDF344-FD6D-11D0-958A-006097C9A090");
 
         private readonly string? _commandLineUrl;
         private readonly bool _isExplicitPrivateMode;
@@ -49,6 +64,14 @@ namespace WPFWeb.View
         private WindowState _restoreState;
         private Win32Rect _restoreRect;
         private bool _hasRestoreRect;
+        private double _restoreLeft;
+        private double _restoreTop;
+        private double _restoreWidth;
+        private double _restoreHeight;
+        private long _restoreStyle;
+        private long _restoreExStyle;
+        private bool _hasRestoreStyle;
+        private WindowChrome? _restoreWindowChrome;
         private Thickness _restoreBorderThickness = new(1.5);
         private ResizeMode _restoreResizeMode = ResizeMode.CanResizeWithGrip;
         private IntPtr _windowHandle;
@@ -83,6 +106,7 @@ namespace WPFWeb.View
             Closed += OnClosed;
             SourceInitialized += OnSourceInitialized;
             StateChanged += OnWindowStateChanged;
+            Activated += OnWindowActivated;
         }
 
         private void WireViewModelEvents()
@@ -365,6 +389,12 @@ namespace WPFWeb.View
             core.IsMutedChanged += (_, _) =>
             {
                 tab.IsMuted = core.IsMuted;
+            };
+
+            core.ContainsFullScreenElementChanged += (_, _) =>
+            {
+                if (tab == _viewModel.ActiveTab)
+                    SetFullScreen(core.ContainsFullScreenElement);
             };
 
             core.FaviconChanged += (_, _) =>
@@ -1545,17 +1575,41 @@ namespace WPFWeb.View
         // ===== 창 크롬 / 전체 화면 / 진단 도우미 =====
         private void ToggleFullScreen()
         {
-            if (!_isFullScreen)
+            SetFullScreen(!_isFullScreen);
+        }
+
+        private void SetFullScreen(bool enter)
+        {
+            if (enter == _isFullScreen)
+                return;
+
+            if (enter)
             {
                 _restoreState = WindowState;
+                _restoreLeft = Left;
+                _restoreTop = Top;
+                _restoreWidth = Width;
+                _restoreHeight = Height;
                 _restoreBorderThickness = mainBorder.BorderThickness;
                 _restoreResizeMode = ResizeMode;
-                if (_windowHandle != IntPtr.Zero && _restoreState == WindowState.Normal)
+                _restoreWindowChrome = WindowChrome.GetWindowChrome(this);
+
+                Win32Rect monitorRect = default;
+                var hasMonitor = false;
+                if (_windowHandle != IntPtr.Zero)
                 {
-                    _hasRestoreRect = GetWindowRect(_windowHandle, out _restoreRect);
+                    _restoreStyle = GetWindowLongPtr(_windowHandle, GwlStyle).ToInt64();
+                    _restoreExStyle = GetWindowLongPtr(_windowHandle, GwlExStyle).ToInt64();
+                    _hasRestoreStyle = true;
+                    _hasRestoreRect = _restoreState == WindowState.Normal
+                        && GetWindowRect(_windowHandle, out _restoreRect);
+                    hasMonitor = TryGetCurrentMonitorInfo(out var info);
+                    if (hasMonitor)
+                        monitorRect = info.rcMonitor;
                 }
                 else
                 {
+                    _hasRestoreStyle = false;
                     _hasRestoreRect = false;
                 }
 
@@ -1564,21 +1618,78 @@ namespace WPFWeb.View
                 navigationBarRow.Height = new GridLength(0);
                 bookmarksBarRow.Height = new GridLength(0);
                 mainBorder.BorderThickness = new Thickness(0);
-                ResizeMode = ResizeMode.NoResize;
 
-                if (WindowState == WindowState.Maximized)
+                // WindowChrome과 WS_MAXIMIZE/프레임 스타일을 제거해 순수 borderless 전체화면으로 전환한다.
+                WindowChrome.SetWindowChrome(this, null);
+                ResizeMode = ResizeMode.NoResize;
+                if (WindowState != WindowState.Normal)
+                    WindowState = WindowState.Normal;
+
+                if (_windowHandle != IntPtr.Zero)
                 {
-                    ApplyMonitorBoundsToWindow(useFullMonitor: true);
-                }
-                else
-                {
-                    WindowState = WindowState.Maximized;
-                    ApplyMonitorBoundsToWindow(useFullMonitor: true);
+                    var corner = DwmWindowCornerDoNotRound;
+                    _ = DwmSetWindowAttribute(_windowHandle, DwmWindowCornerPreference, ref corner, sizeof(int));
+
+                    var currentStyle = GetWindowLongPtr(_windowHandle, GwlStyle).ToInt64();
+                    var fullStyle = currentStyle & ~(WsCaption | WsThickFrame | WsMinimizeBox | WsMaximizeBox | WsSysMenu | WsMaximize);
+                    _ = SetWindowLongPtr(_windowHandle, GwlStyle, new IntPtr(fullStyle));
+
+                    var currentExStyle = GetWindowLongPtr(_windowHandle, GwlExStyle).ToInt64();
+                    var fullExStyle = currentExStyle & ~(WsExDlgModalFrame | WsExWindowEdge | WsExClientEdge | WsExStaticEdge);
+                    _ = SetWindowLongPtr(_windowHandle, GwlExStyle, new IntPtr(fullExStyle));
+
+                    if (hasMonitor)
+                    {
+                        var source = PresentationSource.FromVisual(this);
+                        if (source?.CompositionTarget != null)
+                        {
+                            var toDip = source.CompositionTarget.TransformFromDevice;
+                            var topLeft = toDip.Transform(new Point(monitorRect.left, monitorRect.top));
+                            var bottomRight = toDip.Transform(new Point(monitorRect.right, monitorRect.bottom));
+                            Left = topLeft.X;
+                            Top = topLeft.Y;
+                            Width = bottomRight.X - topLeft.X;
+                            Height = bottomRight.Y - topLeft.Y;
+                        }
+
+                        _ = SetWindowPos(
+                            _windowHandle,
+                            HwndTop,
+                            monitorRect.left,
+                            monitorRect.top,
+                            monitorRect.right - monitorRect.left,
+                            monitorRect.bottom - monitorRect.top,
+                            SwpFrameChanged | SwpShowWindow);
+                        UpdateLayout();
+                    }
+
+                    MarkTaskbarFullscreen(_windowHandle, true);
                 }
                 return;
             }
 
             _isFullScreen = false;
+            if (_windowHandle != IntPtr.Zero)
+            {
+                MarkTaskbarFullscreen(_windowHandle, false);
+
+                var corner = DwmWindowCornerRound;
+                _ = DwmSetWindowAttribute(_windowHandle, DwmWindowCornerPreference, ref corner, sizeof(int));
+
+                if (_hasRestoreStyle)
+                {
+                    _ = SetWindowLongPtr(_windowHandle, GwlStyle, new IntPtr(_restoreStyle & ~WsMaximize));
+                    _ = SetWindowLongPtr(_windowHandle, GwlExStyle, new IntPtr(_restoreExStyle));
+                    _hasRestoreStyle = false;
+                }
+            }
+
+            if (_restoreWindowChrome != null)
+            {
+                WindowChrome.SetWindowChrome(this, _restoreWindowChrome);
+                _restoreWindowChrome = null;
+            }
+
             titleBarRow.Height = new GridLength(38);
             navigationBarRow.Height = new GridLength(46);
             bookmarksBarRow.Height = GridLength.Auto;
@@ -1587,12 +1698,20 @@ namespace WPFWeb.View
 
             if (_restoreState == WindowState.Maximized)
             {
+                Left = _restoreLeft;
+                Top = _restoreTop;
+                Width = _restoreWidth;
+                Height = _restoreHeight;
                 WindowState = WindowState.Maximized;
                 ApplyMonitorBoundsToWindow(useFullMonitor: false);
             }
             else
             {
                 WindowState = _restoreState;
+                Left = _restoreLeft;
+                Top = _restoreTop;
+                Width = _restoreWidth;
+                Height = _restoreHeight;
                 if (_hasRestoreRect && _windowHandle != IntPtr.Zero)
                 {
                     _ = SetWindowPos(
@@ -1605,16 +1724,57 @@ namespace WPFWeb.View
                         SwpNoZOrder | SwpFrameChanged | SwpShowWindow);
                 }
             }
+            UpdateLayout();
+        }
+
+        private void OnWindowActivated(object? sender, EventArgs e)
+        {
+            if (_isFullScreen && _windowHandle != IntPtr.Zero)
+                MarkTaskbarFullscreen(_windowHandle, true);
+        }
+
+        private bool TryGetCurrentMonitorInfo(out MonitorInfo info)
+        {
+            info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+            if (_windowHandle == IntPtr.Zero)
+                return false;
+
+            var monitor = MonitorFromWindow(_windowHandle, MonitorDefaultToNearest);
+            return monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info);
+        }
+
+        private static void MarkTaskbarFullscreen(IntPtr hwnd, bool isFullScreen)
+        {
+            if (hwnd == IntPtr.Zero)
+                return;
+
+            object? instance = null;
+            try
+            {
+                var type = Type.GetTypeFromCLSID(ClsidTaskbarList);
+                if (type == null)
+                    return;
+
+                instance = Activator.CreateInstance(type);
+                if (instance is ITaskbarList2 taskbar)
+                {
+                    _ = taskbar.HrInit();
+                    _ = taskbar.MarkFullscreenWindow(hwnd, isFullScreen);
+                }
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException or NotSupportedException)
+            {
+            }
+            finally
+            {
+                if (instance != null && Marshal.IsComObject(instance))
+                    _ = Marshal.FinalReleaseComObject(instance);
+            }
         }
 
         private void ApplyMonitorBoundsToWindow(bool useFullMonitor)
         {
-            if (_windowHandle == IntPtr.Zero)
-                return;
-
-            var monitor = MonitorFromWindow(_windowHandle, MonitorDefaultToNearest);
-            var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
-            if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
+            if (!TryGetCurrentMonitorInfo(out var info))
                 return;
 
             var target = useFullMonitor ? info.rcMonitor : info.rcWork;
@@ -1750,14 +1910,14 @@ namespace WPFWeb.View
             if (msg != WmNcCalcSize || wParam == IntPtr.Zero)
                 return IntPtr.Zero;
 
-            if (_isFullScreen || WindowState == WindowState.Maximized)
+            if (!_isFullScreen && WindowState == WindowState.Maximized)
             {
                 var parameters = Marshal.PtrToStructure<NcCalcSizeParams>(lParam);
                 var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
                 var info = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
                 if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
                 {
-                    parameters.rgrc0 = _isFullScreen ? info.rcMonitor : info.rcWork;
+                    parameters.rgrc0 = info.rcWork;
                     Marshal.StructureToPtr(parameters, lParam, false);
                 }
             }
@@ -1798,6 +1958,8 @@ namespace WPFWeb.View
         private void OnClosed(object? sender, EventArgs e)
         {
             Interlocked.Exchange(ref _closed, 1);
+            if (_isFullScreen && _windowHandle != IntPtr.Zero)
+                MarkTaskbarFullscreen(_windowHandle, false);
             _toastTimer.Stop();
             CompletePendingPermission(CoreWebView2PermissionState.Default);
 
@@ -1832,6 +1994,24 @@ namespace WPFWeb.View
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")]
+        private static extern IntPtr GetWindowLongPtr64(IntPtr hwnd, int index);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLong")]
+        private static extern IntPtr GetWindowLong32(IntPtr hwnd, int index);
+
+        private static IntPtr GetWindowLongPtr(IntPtr hwnd, int index) =>
+            IntPtr.Size == 8 ? GetWindowLongPtr64(hwnd, index) : GetWindowLong32(hwnd, index);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")]
+        private static extern IntPtr SetWindowLongPtr64(IntPtr hwnd, int index, IntPtr newLong);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLong")]
+        private static extern IntPtr SetWindowLong32(IntPtr hwnd, int index, IntPtr newLong);
+
+        private static IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr newLong) =>
+            IntPtr.Size == 8 ? SetWindowLongPtr64(hwnd, index, newLong) : SetWindowLong32(hwnd, index, newLong);
+
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr hwnd, out Win32Rect rect);
 
@@ -1843,6 +2023,19 @@ namespace WPFWeb.View
 
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo info);
+
+        [ComImport]
+        [Guid("602D4995-B13A-429B-A66E-1935E44F4317")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface ITaskbarList2
+        {
+            [PreserveSig] int HrInit();
+            [PreserveSig] int AddTab(IntPtr hwnd);
+            [PreserveSig] int DeleteTab(IntPtr hwnd);
+            [PreserveSig] int ActivateTab(IntPtr hwnd);
+            [PreserveSig] int SetActiveAlt(IntPtr hwnd);
+            [PreserveSig] int MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fFullscreen);
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct Win32Point
